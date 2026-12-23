@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<!-- THROWAWAY SPIKE. Cantor's diagonal, by hand. A sky is an endless row of stars, each lit or dark. You are given an endless list of
+     skies. Take star n of sky n, and give your own sky the opposite: it then differs from sky n at star n, for every n, so it is not
+     on the list. Put it on the list, and the same hand finds another. Only the first 48 skies and stars are drawn; the rule needs no end. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The sky that can't be listed</title>
+<meta name="description" content="An endless list of night skies, and the one it always misses.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/cormorant-garamond@5.2.5/300.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/marcellus@5.3.1/400.css">
+<script type="importmap">{"imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.172.0/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.172.0/examples/jsm/"}}</script>
+<style>
+html,body{height:100%;margin:0;background:#02040d;color:#dfe8ff;color-scheme:dark;overflow:hidden}
+body{font:300 21px/1.4 "Cormorant Garamond",Georgia,serif}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none}
+body.mouse canvas{cursor:none}
+#wisp{position:fixed;left:0;top:0;width:44px;height:44px;margin:-22px;border-radius:50%;pointer-events:none;opacity:0;
+  background:radial-gradient(circle,#fff 0,#cfe0ffcc 7%,#8fb2ff44 22%,transparent 62%);mix-blend-mode:screen}
+body.mouse #wisp{opacity:.85}
+#say{position:fixed;left:16px;right:16px;bottom:max(16px,4vh);text-align:center;pointer-events:none;opacity:1;transition:opacity 1.6s;text-shadow:0 0 18px #02040d,0 0 6px #02040d;font-variant-numeric:lining-nums}
+#say.gone{opacity:0}
+#say::after{content:'draft';display:block;color:#a8955c;font:600 11px/1.5 ui-monospace,Menlo,monospace;letter-spacing:.08em;text-transform:uppercase}
+.label{position:fixed;left:0;top:0;pointer-events:none;white-space:nowrap;opacity:0;color:#c9d6f6;font:400 15px/1 Marcellus,Georgia,serif;text-shadow:0 0 8px #02040d,0 0 3px #02040d}
+.label.own{color:#ffe2ae}
+</style>
+</head>
+<body>
+<canvas id="c" tabindex="0" aria-label="An endless list of night skies, written as rows of stars, lit or dark. Press Enter to touch what is calling."></canvas>
+<div id="wisp"></div>
+<div id="say" class="gone" aria-live="polite"></div>
+<script type="module">
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+
+
+/* ---------- you stand on the bank facing +z; right is -x. Star c of sky r hangs at O + cA + rB ---------- */
+const N = 48, OWN = N;                    // skies and stars drawn; the row after the last one is yours
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, phone = matchMedia('(pointer: coarse)').matches;
+const EYE = 2.2;
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const WIDE = { O: V(5.1, 2.75, 9.2), A: V(-1.02, 0, .2), B: V(0, .66, .5), D: V(0, -1.5, -.7), pitch: .15, dome: 1 };
+const TALL = { O: V(2.35, 2.9, 9.2), A: V(-.80, 0, .12), B: V(0, .80, .5), D: V(0, -1.7, -.6), pitch: .13, dome: .42 };
+let seed = 20;
+const rnd = () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+const data = new Float32Array(N * (N + 1) * 4), stateTex = new THREE.DataTexture(data, N, N + 1, THREE.RGBAFormat, THREE.FloatType); // lit, born, flash, hue
+const cell = (r, c) => (r * N + c) * 4, FAR = 1e6;
+const U = {
+  uS: { value: stateTex }, uT: { value: 0 }, uFin: { value: .3 }, uCalm: { value: calm ? 0 : 1 }, uRes: { value: new THREE.Vector2(1, 1) },
+  uO: { value: V(0, 0, 0) }, uA: { value: V(0, 0, 0) }, uB: { value: V(0, 0, 0) }, uD: { value: V(0, 0, 0) }, uDome: { value: 1 },
+  uRise: { value: new THREE.Vector2(1, 0) },   // how far sky 1, and yours, are up in the night instead of in their row
+  uShift: { value: 0 },                        // your sky going on the list: everyone moves up one
+  uCall: { value: new THREE.Vector3(-1, -1, 0) }, uRow: { value: new THREE.Vector2(-1, 0) }, uMarks: { value: 0 }, uDiag: { value: 0 }, uList: { value: 1 }, uOwnCall: { value: 0 },
+};
+const COMMON = /* glsl */`
+precision highp float; precision highp sampler2D;
+uniform sampler2D uS; uniform float uT,uFin,uCalm,uDome,uShift,uMarks,uDiag,uList,uOwnCall; uniform vec2 uRes,uRise,uRow; uniform vec3 uO,uA,uB,uD,uCall;
+float h1(float x){return fract(sin(x*127.1)*43758.5453);}
+float ez(float t){t=clamp(t,0.,1.);return t*t*(3.-2.*t);}
+float shore(vec2 p){return p.y-(3.6+.45*sin(p.x*.38)+.22*sin(p.x*.93+1.3)+.012*p.x*p.x);}
+`;
+const STARS = /* glsl */`
+vec4 st(float r,float c){return texelFetch(uS,ivec2(int(c+.5),int(r+.5)),0);}
+// a winding path of ${N} stars across the real sky
+vec3 night(float c){float row=floor(c/8.),k=mod(c,8.);k=mod(row,2.)<.5?k:7.-k;float az=(k-3.5)*.155+.11*(h1(c+3.)-.5),el=(.66-row*.095+.09*(h1(c+9.)-.5))*(uDome>.7?.78:1.);az*=uDome;
+ return vec3(-sin(az)*cos(el),sin(el),cos(az)*cos(el))*24.+vec3(0.,${EYE},0.);}
+vec3 rowAt(float r,float c){float T=uT*uCalm;return uO+c*uA+r*uB+vec3(0.,.035*sin(c*.8+T*.6+r*1.7),0.);}
+vec3 place(float r,float c){float T=uT*uCalm;vec3 p;
+ if(r<${N}.-.5){p=rowAt(r+uShift,c);if(r<.5&&uRise.x>0.){float e=ez(uRise.x*1.6-c*.0125);p=mix(p,night(c),e)+vec3(0.,sin(3.1416*e)*1.5,0.);}}
+ else{vec3 own=uO+c*uA+uD+vec3(0.,.04*sin(c*.7+T*.7),0.);p=own;
+  float b=st(r,c).y;float t=ez((uT-b)/1.5);vec3 from=rowAt(c,c);p=mix(from,own,t)+vec3(0.,0.,-1.2)*sin(3.1416*t); // each of your stars comes down from the diagonal
+  p=mix(p,rowAt(0.,c),ez(uShift*1.5-c*.012));if(uRise.y>0.){float e=ez(uRise.y*1.6-c*.0125);p=mix(p,night(c),e)+vec3(0.,sin(3.1416*e)*1.5,0.);}}
+ return p;}
+vec3 hue(float h){return h<-.5?vec3(1.,.74,.36):.62+.38*cos(6.2832*(h*.137+vec3(.62,.42,.22)));}
+float far(float r,float c){return exp(-r*.085)*exp(-max(c-3.,0.)*.05);}
+float weight(float r,float c){float own=step(${N}.-.5,r);float w=own>.5?1.35*exp(-max(c-6.,0.)*.04):far(r,c)*uList;
+ float here=1.-smoothstep(.4,.6,abs(r-c));if(own<.5){w*=1.-uDiag*.62*(1.-here);w*=1.-uRow.y*.72*(1.-(1.-smoothstep(.4,.6,abs(r-uRow.x))));}
+ float up=own>.5?uRise.y:(r<.5?uRise.x:0.);return mix(w,1.25,up);}
+`;
+const SKY = /* glsl */`
+float hh3(vec3 p){p=fract(p*.3183+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
+float ns(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);
+ return mix(mix(mix(hh3(i),hh3(i+vec3(1,0,0)),f.x),mix(hh3(i+vec3(0,1,0)),hh3(i+vec3(1,1,0)),f.x),f.y),
+ mix(mix(hh3(i+vec3(0,0,1)),hh3(i+vec3(1,0,1)),f.x),mix(hh3(i+vec3(0,1,1)),hh3(i+vec3(1,1,1)),f.x),f.y),f.z);}
+float fbm(vec3 p){float a=.5,s=0.;for(int i=0;i<OCT;i++){s+=a*ns(p);p=p*2.03+7.1;a*=.5;}return s;}
+float band(vec3 d){float x=dot(d,normalize(vec3(.35,.8,-.5)))-.25;return exp(-x*x*7.);}
+vec3 sky(vec3 d){
+  float y=max(d.y,0.);
+  vec3 c=mix(vec3(.006,.015,.05),vec3(.0025,.004,.016),pow(y,.5));
+  vec3 w=d*2.1+vec3(uT*.004*uCalm,0,0);float w1=fbm(w);float f=fbm(w*1.3+w1*2.2+3.);
+  float m=smoothstep(.3,.95,f)*(.3+1.5*band(d));
+  c+=m*mix(vec3(.02,.05,.16),vec3(.13,.04,.16),smoothstep(.25,.75,w1))*(1.+uFin*1.4);
+  c+=pow(max(1.-y,0.),14.)*vec3(.008,.028,.07)*(1.+uFin);
+  return c;}
+`;
+const add = { transparent: true, depthWrite: false, depthTest: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor };
+const scene = new THREE.Scene();
+const put = (geo, mat, order, type = THREE.Mesh) => { const m = new type(geo, mat); m.frustumCulled = false; m.renderOrder = order; scene.add(m); return m; };
+const quad = () => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); return g; };
+const strip = SEG => { const v = [], ix = []; for (let i = 0; i <= SEG; i++) v.push(i / SEG, -1, 0, i / SEG, 1, 0); for (let i = 0; i < SEG; i++) ix.push(2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 1, 2 * i + 3, 2 * i + 2); const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setIndex(ix); return g; };
+const inst = (g, name, a, n) => g.setAttribute(name, new THREE.InstancedBufferAttribute(a instanceof Float32Array ? a : new Float32Array(a), n));
+
+
+
+put(new THREE.SphereGeometry(5000, 48, 32), new THREE.ShaderMaterial({
+  uniforms: U, side: THREE.BackSide, depthWrite: false, depthTest: false, defines: { OCT: 5 },
+  vertexShader: `varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);}`,
+  fragmentShader: COMMON + SKY + `varying vec3 d;
+  float stars(vec3 v,float k){vec3 p=v*k,i=floor(p),f=fract(p)-.5;float r=hh3(i+3.);vec3 o=(vec3(hh3(i+11.),hh3(i+23.),hh3(i+37.))-.5)*.6;
+    float s=step(.93,r)*exp(-dot(f-o,f-o)*220.);return s*(.5+.5*sin(uT*uCalm*(.5+r*2.)+r*90.))*(.3+r);}
+  void main(){vec3 v=normalize(d);vec3 c=sky(v);float up=smoothstep(.0,.25,v.y);
+   c+=up*(stars(v,46.)*vec3(.75,.85,1.)+stars(v,90.)*vec3(.6,.68,.9)+stars(v,150.)*vec3(.4,.45,.7)*(.4+band(v)));gl_FragColor=vec4(c,1.);}`,
+}), 0);
+put(new THREE.CircleGeometry(4000, 96).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
+  uniforms: U, depthWrite: false, depthTest: false, defines: { OCT: 3 },
+  vertexShader: `varying vec3 w;void main(){w=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+  fragmentShader: COMMON + SKY + `varying vec3 w;
+  void main(){vec3 v=normalize(w-cameraPosition);float dist=length(w-cameraPosition);float T=uT*uCalm;vec2 q=w.xz;
+   float sd=shore(q);float px=max(dist*2./uRes.y/max(-v.y,.02)*.5,.004);
+   vec2 g=vec2(ns(vec3(q*1.1,T*.22))-.5,ns(vec3(q*1.1+31.,T*.22))-.5)*.05+vec2(ns(vec3(q*4.,T*.5))-.5,ns(vec3(q*4.+9.,T*.5))-.5)*.022;g*=exp(-dist*.02);
+   vec3 n=normalize(vec3(g.x,1.,g.y));vec3 r=reflect(v,n);r.y=abs(r.y);float fr=.2+.8*pow(1.-max(dot(-v,n),0.),3.);
+   vec3 water=vec3(.0015,.004,.012)+sky(normalize(r))*fr*.95;vec3 land=vec3(.0014,.0045,.012)*(.4+1.2*ns(vec3(q*.35,1.)));
+   vec3 c=mix(land,water,smoothstep(-px,px,sd));c=mix(c,sky(normalize(vec3(v.x,.001,v.z))),1.-exp(-dist*dist*.00006));
+   float wide=max(.035,px*1.1);c+=vec3(.36,.62,1.)*(exp(-sd*sd/(wide*wide))*.4*min(.035/px*2.,1.)+step(0.,sd)*exp(-max(sd,0.)*2.6)*pow(ns(vec3(q*5.,T*.7)),3.)*.14)*exp(-dist*.01);
+   gl_FragColor=vec4(c,1.);}`,
+}), 1);
+
+const LINE = /* glsl */`
+void ribbon(vec3 A,vec3 B,float t,float side,float wide,out vec4 pos,out float thin){vec4 a=projectionMatrix*viewMatrix*vec4(A,1.),b=projectionMatrix*viewMatrix*vec4(B,1.);
+ // cut the line at the eye, so that one end behind you does not tear it
+ float n=.06;if(a.w<n&&b.w<n){pos=vec4(2.,2.,2.,1.);thin=0.;return;}if(a.w<n)a=mix(a,b,(n-a.w)/(b.w-a.w));else if(b.w<n)b=mix(b,a,(n-b.w)/(a.w-b.w));
+ vec2 asp=vec2(uRes.x/uRes.y,1.);vec2 d=(b.xy/b.w-a.xy/a.w)*asp;d=length(d)>1e-6?normalize(d):vec2(1.,0.);pos=mix(a,b,t);
+ float want=wide*projectionMatrix[1][1]/pos.w;float w=max(want,1.9/uRes.y);thin=min(want/w,1.);pos.xy+=vec2(-d.y,d.x)/asp*side*w*pos.w;}
+`;
+
+
+/* ---------- the string each sky hangs on ---------- */
+{
+  const g = strip(3), a = []; for (const m of [-1, 1]) for (let r = 0; r <= N; r++) for (let c = 0; c < N - 1; c++) if (m > 0 || r === OWN || r < 3) a.push(r, c, m); inst(g, 'a', a, 3); g.instanceCount = a.length / 3;
+  put(g, new THREE.ShaderMaterial({ ...add, uniforms: U, side: THREE.DoubleSide,
+    vertexShader: COMMON + STARS + LINE + `attribute vec3 a;varying vec3 vC;varying float vE;vec3 m(vec3 p){if(a.z<0.){p.x+=.05*sin(p.y*7.+uT*uCalm*1.3);p.y=-p.y;}return p;}
+    void main(){vec4 s=st(a.x,a.y),n=st(a.x,a.y+1.);float born=max(s.y,n.y);if(uT<born){gl_Position=vec4(2.,2.,2.,1.);return;}
+     vec3 A=m(place(a.x,a.y)),B=m(place(a.x,a.y+1.));float th;ribbon(A,B,position.x,position.y,.008,gl_Position,th);vE=position.y;
+     float grown=a.x>${N}.-.5?ez((uT-born-1.2)*1.2):ez((uT-born)*.8);vC=mix(hue(s.w),vec3(.7,.8,1.),.35)*weight(a.x,a.y+position.x)*th*.20*grown*(a.z<0.?.25:1.);}`,
+    fragmentShader: `varying vec3 vC;varying float vE;void main(){gl_FragColor=vec4(vC*max(1.-vE*vE,0.),1.);}` }), 3);
+}
+/* ---------- the stars: a lit one burns, a dark one is only a thin ring where a light could be ---------- */
+{
+  const g = quad(), a = []; for (const m of [-1, 1]) for (let r = 0; r <= N; r++) for (let c = 0; c < N; c++) if (m > 0 || r === OWN || r < 3) a.push(r, c, m); inst(g, 'a', a, 3); g.instanceCount = a.length / 3;
+  put(g, new THREE.ShaderMaterial({ ...add, uniforms: U, side: THREE.DoubleSide,
+    vertexShader: COMMON + STARS + `attribute vec3 a;varying vec2 u;varying vec3 vC;varying float vL,vF,vK,vG,vP,vO;void main(){vec4 s=st(a.x,a.y);if(uT<s.y){gl_Position=vec4(2.,2.,2.,1.);return;}
+     float own=step(${N}.-.5,a.x),T=uT*uCalm;vec3 p=place(a.x,a.y);if(a.z<0.){p.x+=.05*sin(p.y*7.+T*1.3);p.y=-p.y;}
+     vec4 q=viewMatrix*vec4(p,1.);float d=-q.z;float t=uT-s.y;
+     vL=own>.5?mix(1.-s.x,s.x,smoothstep(.55,.95,t)):s.x;                    // yours leaves as it was there, and turns over on the way
+     vF=exp(-max(uT-s.z,0.)*1.1)*step(s.z,uT);
+     float dia=(1.-own)*(1.-smoothstep(.4,.6,abs(a.x-a.y)));vG=dia*step(a.y+.5,uMarks);
+     vK=(1.-own)*uCall.z*(1.-step(.5,abs(a.x-uCall.x)+abs(a.y-uCall.y))); vO=own*uOwnCall;
+     float up=own>.5?uRise.y:(a.x<.5?uRise.x:0.);float size=.62*mix(1.,2.1,up);u=position.xy*(a.z<0.?vec2(1.,1.):vec2(1.));q.xy+=position.xy*size*(a.z<0.?vec2(.8,1.7):vec2(1.));gl_Position=projectionMatrix*q;vP=size*projectionMatrix[1][1]*uRes.y*.5/d;
+     float grown=own>.5?ez(t*3.):ez(t*1.2);float tw=.88+.12*sin(T*(1.+h1(a.x*7.+a.y))+a.y*5.+a.x*3.);
+     vC=mix(hue(s.w),vec3(1.),.12)*weight(a.x,a.y)*grown*tw*(1.+1.5*vF)*(a.z<0.?.22*(1.-.75*up):1.);}`,
+    fragmentShader: COMMON + `varying vec2 u;varying vec3 vC;varying float vL,vF,vK,vG,vP,vO;void main(){float r=length(u),f=max(1.-r,0.);float soft=1.6/vP;
+     float ray=exp(-abs(u.x)*60.)*exp(-abs(u.y)*8.)+exp(-abs(u.y)*60.)*exp(-abs(u.x)*8.);
+     vec3 lit=mix(vC,vec3(max(vC.r,max(vC.g,vC.b))),exp(-r*r*160.)*.8)*(3.*exp(-r*r*150.)+.34*exp(-r*r*20.)*f+.34*ray*f);
+     vec3 dark=vC*vec3(.6,.75,1.)*.42*smoothstep(.026+soft,.012,abs(r-.17));
+     vec3 c=mix(dark,lit,vL)*(1.+vO*(.25+.35*sin(uT*2.2)));
+     c+=vC*vG*.5*smoothstep(.02+soft,.006,abs(r-.34));                       // the diagonal, once you have been there
+     float pulse=.5+.5*sin(uT*2.6);c+=vec3(1.,.93,.78)*vK*(smoothstep(.03+soft,.008,abs(r-.36-.14*pulse))*(.9-.5*pulse)+.14*f*f);
+     gl_FragColor=vec4(c,1.);}` }), 4);
+}
+/* ---------- where two skies disagree: a thread down from one to the other ---------- */
+const LU = { ...U, uP: { value: V(0, 0, 0) }, uQ: { value: V(0, 0, 0) }, uLink: { value: 0 } };
+{ const g = strip(1); inst(g, 'one', [0], 1); g.instanceCount = 1;
+  put(g, new THREE.ShaderMaterial({ ...add, uniforms: LU, side: THREE.DoubleSide,
+    vertexShader: COMMON + LINE + `uniform vec3 uP,uQ;varying float vE,vT,vH;void main(){ribbon(uP,uQ,position.x,position.y,.03,gl_Position,vH);vE=position.y;vT=position.x;}`,
+    fragmentShader: `uniform float uLink,uT;varying float vE,vT,vH;void main(){float e=smoothstep(0.,.05,uLink*1.1-vT)*(.6+.8*pow(.5+.5*sin(vT*14.-uT*4.),4.))*min(uLink*2.,1.);gl_FragColor=vec4(vec3(1.,.86,.6)*e*vH*max(1.-vE*vE,0.)*smoothstep(0.,.06,vT)*smoothstep(1.,.94,vT),1.);}` }), 5); }
+/* ---------- fireflies, and the grass you stand in ---------- */
+{
+  const g = new THREE.InstancedBufferGeometry(), n = phone ? 7000 : 12000, a = [];
+  g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, -.7, .45, 0, .7, .45, 0, 0, 1, 0], 3)); g.setIndex([0, 1, 2, 1, 3, 2, 2, 3, 4]);
+  for (let i = 0; i < n; i++) a.push((rnd() - .5) * 20, .6 + rnd() * 4.4, rnd(), rnd()); inst(g, 'a', a, 4); g.instanceCount = n;
+  put(g, new THREE.ShaderMaterial({ ...add, side: THREE.DoubleSide, uniforms: U,
+    vertexShader: COMMON + `attribute vec4 a;varying vec3 vC;void main(){vec2 p=a.xy;float sd=-shore(p),T=uT*uCalm,h=(.2+.42*a.z*a.z)*smoothstep(.02,.8,sd),t=position.y;float wind=sin(p.x*.5+T*.9)*.5+sin(p.y*.8-T*.7+a.w*3.)*.5;vec2 lean=vec2(cos(a.w*6.28),sin(a.w*6.28))*.35+vec2(.3,.1)*wind;
+     vec4 q=viewMatrix*vec4(p.x+lean.x*h*t*t,h*t,p.y+lean.y*h*t*t,1.);float d=-q.z,wide=max(.016,d*1.5/uRes.y/projectionMatrix[1][1]);q.x+=position.x*wide*.5;gl_Position=projectionMatrix*q;
+     vC=(mix(vec3(.02,.10,.30),vec3(.02,.24,.27),a.w)*(.35+.5*(.5+.5*wind))+vec3(.25,.7,1.)*pow(.5+.5*sin(T*(.4+a.z)+a.w*40.),8.)*.5*step(.75,a.w))*(.12*t+.88*t*t*t)*min(.016/wide,1.)*smoothstep(.8,2.2,d);if(h<.002||d<.3)gl_Position=vec4(2.,2.,2.,1.);}`,
+    fragmentShader: `varying vec3 vC;void main(){gl_FragColor=vec4(vC,1.);}` }), 6);
+  const p = []; for (let i = 0; i < 700; i++) p.push((rnd() - .5) * 40, .1 + 3 * rnd() * rnd(), 2 + 30 * rnd()); const f = new THREE.BufferGeometry(); f.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+  put(f, new THREE.ShaderMaterial({ ...add, uniforms: U,
+    vertexShader: COMMON + `varying float e;void main(){vec3 p=position;float T=uT*uCalm;p+=.6*vec3(sin(T*.13+p.y*2.),.4*sin(T*.17+p.x),cos(T*.11+p.y*1.7));vec4 q=viewMatrix*vec4(p,1.);gl_Position=projectionMatrix*q;float s=.012*projectionMatrix[1][1]*uRes.y*.5/max(-q.z,.4);gl_PointSize=clamp(s*2.4,1.5,8.);e=min(s*2./1.5,1.)*(.05+.2*pow(.5+.5*sin(T*.9+p.x*9.),4.))*smoothstep(0.,5.,uT)*smoothstep(2.,5.,-q.z);}`,
+    fragmentShader: `varying float e;void main(){vec2 u=gl_PointCoord*2.-1.;gl_FragColor=vec4(vec3(.62,.78,1.)*e*max(exp(-dot(u,u)*4.)-.02,0.),1.);}` }), 7, THREE.Points);
+}
+
+/* ---------- camera and picture ---------- */
+const $ = id => document.getElementById(id), canvas = $('c');
+let renderer;
+try { renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); }
+catch { $('say').textContent = 'This scene needs WebGL, and this browser has it switched off.'; $('say').classList.remove('gone'); throw new Error('no WebGL'); }
+const cam = new THREE.PerspectiveCamera(50, 1, .05, 9000); cam.position.set(0, EYE, 0);
+let yaw = 0, pitch = .15, yawT = 0, pitchT = .15, now = 0, layout = WIDE;
+const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: phone ? 2 : 4 });
+const composer = new EffectComposer(renderer, target);
+composer.addPass(new RenderPass(scene, cam));
+composer.addPass(new UnrealBloomPass(new THREE.Vector2(4, 4), .55, .7, .34));
+const grade = new ShaderPass({
+  uniforms: { tDiffuse: { value: null }, t: { value: 0 }, open: { value: 0 } },
+  vertexShader: `varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}`,
+  fragmentShader: `uniform sampler2D tDiffuse;uniform float t,open;varying vec2 u;
+  vec3 aces(vec3 x){return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
+  float h(vec2 p){return fract(sin(dot(p,vec2(12.98,78.23)))*43758.54);}
+  void main(){vec3 c=texture2D(tDiffuse,u).rgb;vec2 q=u-.5;c*=1.-dot(q,q)*.75;c=aces(c*1.35)*open;
+   c=pow(c,vec3(1./2.2));c+=(h(gl_FragCoord.xy+fract(t)*91.)-.5)*.014;gl_FragColor=vec4(c,1.);}`,
+}); composer.addPass(grade);
+let ratio = Math.min(devicePixelRatio || 1, 1.75);
+const resize = () => {
+  const w = innerWidth, h = innerHeight; layout = w < h ? TALL : WIDE; cam.aspect = w / h; cam.fov = w < h ? 74 : 50; cam.updateProjectionMatrix();
+  U.uO.value.copy(layout.O); U.uA.value.copy(layout.A); U.uB.value.copy(layout.B); U.uD.value.copy(layout.D); U.uDome.value = layout.dome; if (now < 1) pitch = pitchT = layout.pitch;
+  renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); composer.setPixelRatio(ratio); composer.setSize(w, h); U.uRes.value.set(w * ratio, h * ratio);
+};
+addEventListener('resize', resize); resize();
+const at3 = (r, c) => { const l = layout, p = l.O.clone().addScaledVector(l.A, c); return r === OWN ? p.add(l.D) : p.addScaledVector(l.B, r); };
+const screen = p => { const q = p.clone().project(cam); return [(q.x + 1) * innerWidth / 2, (1 - q.y) * innerHeight / 2, q.z < 1]; };
+
+/* ---------- small names: which sky, which star ---------- */
+const labels = [];
+const label = (text, where, show, cls = '') => { const el = document.createElement('div'); el.className = 'label ' + cls; el.textContent = text; document.body.append(el); let a = 0; labels.push(dt => { a += (show() - a) * (1 - Math.exp(-dt * 3)); el.style.opacity = a < .01 ? 0 : a; const [px, y] = screen(where()), half = el.offsetWidth / 2 + 5, x = px < innerWidth ? Math.max(half, px) : px; el.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%)`; }); };
+for (let r = 0; r < 7; r++) label('sky ' + (r + 1), () => at3(r, layout === TALL ? -.78 : -.72), () => (listed > r ? .85 * Math.exp(-r * .1) * U.uList.value : 0) * (U.uShift.value > 0 ? 0 : 1));
+label('yours', () => at3(OWN, layout === TALL ? -.78 : -.72), () => (U.uMarks.value > 0 && U.uRise.value.y === 0 && U.uShift.value === 0 ? .95 : 0), 'own');
+for (let c = 0; c < 7; c++) label(c ? c + 1 : 'star 1', () => at3(OWN, c).add(V(0, -.42, 0)), () => (U.uMarks.value > c && U.uRise.value.y === 0 && U.uShift.value === 0 ? .7 : 0), 'own');
+
+/* ---------- sound ---------- */
+let ac, dry, wet;
+const wake = () => {
+  if (ac) { if (ac.state === 'suspended') ac.resume().catch(() => {}); return; }
+  const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+  ac = new AC(); dry = ac.createGain(); dry.gain.value = .5; dry.connect(ac.destination);
+  const len = ac.sampleRate * 5, ir = ac.createBuffer(2, len, ac.sampleRate);
+  for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); let lp = 0; for (let i = 0; i < len; i++) { const x = i / len; lp += ((Math.random() * 2 - 1) - lp) * (.75 - .6 * x); d[i] = lp * Math.pow(1 - x, 3.2); } }
+  const cv = ac.createConvolver(); cv.buffer = ir; wet = ac.createGain(); wet.gain.value = .95; wet.connect(cv); cv.connect(ac.destination);
+};
+const tone = (f, delay, vol, dur, pan = 0, attack = .006) => {
+  if (!ac || f > 9000) return; const at = ac.currentTime + .01 + delay;
+  const o = ac.createOscillator(), g = ac.createGain(), p = ac.createStereoPanner ? ac.createStereoPanner() : ac.createGain(); if (p.pan) p.pan.value = pan;
+  o.frequency.value = f; g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(vol, at + attack); g.gain.exponentialRampToValueAtTime(1e-5, at + dur);
+  o.connect(g); g.connect(p); p.connect(dry); p.connect(wet); o.start(at); o.stop(at + dur + .05);
+};
+const bell = (f, v = 1) => [[1, .2, 5], [1.003, .12, 5], [2, .09, 3.4], [3, .06, 2.4], [5, .025, 1.5]].forEach(([k, a, d]) => tone(f * k, 0, a * v, d));
+
+
+
+// star n sings its own note: clear if it is lit, low and soft if it is dark
+const NOTE = [1, 9 / 8, 5 / 4, 3 / 2, 5 / 3]; const sing = (c, lit, v = 1) => { const f = 220 * NOTE[c % 5] * 2 ** Math.min(Math.floor(c / 5), 3); if (lit) bell(f, .55 * v); else tone(f / 2, 0, .12 * v, 1.6, 0, .02); };
+
+/* ---------- the story ---------- */
+const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+let act = 'open', cues = [], hush = Infinity, listed = 0, done = 0, round = 1, run = null, fold = null, going = null, rising = null, checked = 0, linkAt = -FAR, ready = 0, lastRow = -1, hues = N;
+const at = (t, f) => cues.push([now + t, f]);
+const tell = (t, secs = 0) => { if (t) $('say').textContent = t; $('say').classList.toggle('gone', !t); hush = t ? now + secs : Infinity; };
+const lit = (r, c) => data[cell(r, c)] > .5;
+const clearOwn = () => { for (let c = 0; c < N; c++) data.set([0, FAR, -FAR, -1], cell(OWN, c)); };
+for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) data.set([rnd() < .5 ? 1 : 0, FAR, -FAR, r], cell(r, c)); clearOwn();
+// the first sky is a real one overhead; its stars come down into a row, and then the others hang above it
+for (let c = 0; c < N; c++) data[cell(0, c) + 1] = .8 + c * .05;
+at(1, () => tell('Here is a night sky. Every star is either lit or dark.', 6));
+at(7.5, () => { fold = now; bell(220, .6); tell('Hang its stars on a string: star 1, star 2, star 3, and on without end.', 7); });
+at(12.5, () => { listed = 1; });
+at(15, () => { tell('Now a second sky, a third… a list that never stops.', 7); for (let r = 1; r < N; r++) { const t = now + 3.6 * Math.log2(r + 1) * .42; if (r < 9) at(t - now, () => { listed = r + 1; tone(220 * NOTE[r % 5], 0, .1, 2.5); }); for (let c = 0; c < N; c++) data[cell(r, c) + 1] = t + c * .035; } });
+at(23, () => tell('You are told that every possible sky is somewhere on it. Is that true?', 7));
+at(30.5, () => { act = 'diagonal'; tell('Touch star 1 of sky 1.', 40); });
+
+const SAID = [
+  'Your own sky begins. Its star 1 is the opposite, so yours is not sky 1.',
+  'Star 2 is the opposite of sky 2’s. So yours is not sky 2 either.',
+  'Nor sky 3. Run your hand along.',
+];
+const take = c => { const v = lit(c, c); data[cell(c, c) + 2] = now; data.set([v ? 0 : 1, now, now + 1.3, -1], cell(OWN, c)); done = c + 1; U.uMarks.value = done; sing(c, v, .8); if (c < 12) at(1.2, () => sing(c, !v)); ready = now + (c < 2 ? 1.3 : .12); };
+const diagonal = () => { // touch the one that calls
+  const c = done; take(c); if (round === 1) { if (SAID[c]) tell(SAID[c], c === 2 ? 9 : 8); if (c === 5) sweep(); } else sweep();
+};
+const sweep = () => { act = 'sweeping'; run = { t0: now, c0: done }; tell(round === 1 ? 'And on, along the whole list.' : 'Once more, along the whole list.', 5); };
+const swept = () => {
+  run = null;
+  if (round === 1) { at(1.8, () => { act = 'check'; tell('Your sky is finished. Is it anywhere on the list? Touch any sky to compare.', 40); }); return; }
+  if (round === 2) { at(1.6, () => tell('Another sky, and it is not on the new list either.', 7)); at(9, finish); return; }
+  at(1.6, () => { act = 'end'; tell('Missing again. It always will be.', 9); });
+};
+const compare = r => {
+  checked++; lastRow = r; linkAt = now; U.uRow.value.x = r; LU.uP.value.copy(at3(r, r)); LU.uQ.value.copy(at3(OWN, r)); data[cell(r, r) + 2] = now; data[cell(OWN, r) + 2] = now + .4; sing(r, lit(r, r)); at(.45, () => sing(r, lit(OWN, r)));
+  tell(checked === 1 ? `Not sky ${r + 1}. They disagree at star ${r + 1}, because you made it so.` : `Not sky ${r + 1}: they disagree at star ${r + 1}.`, 7);
+  if (checked === 1) at(7.5, () => { if (act === 'check') tell('Try another. Or touch your own sky, and put it on the list.', 40); });
+  else if (checked === 3) at(7.2, () => { if (act === 'check') tell('Sky n always disagrees at star n. Touch your own sky, and put it on the list.', 40); });
+};
+const enlist = () => {
+  act = 'enlisting'; linkAt = -FAR; going = now; rising = null; bell(220, .7); bell(330, .4); bell(440, .3); cues = [];
+  tell(round === 1 ? 'Now yours is sky 1, and the others all move up one. Is the list complete at last?' : 'On the list it goes.', 8);
+};
+const enlisted = () => {
+  going = null; for (let r = N - 1; r > 0; r--) data.copyWithin(cell(r, 0), cell(r - 1, 0), cell(r, 0));
+  data.copyWithin(cell(0, 0), cell(OWN, 0), cell(OWN + 1, 0)); hues++; for (let c = 0; c < N; c++) { const o = cell(0, c); data[o + 1] = now - 20; data[o + 2] = -FAR; data[o + 3] = hues; }
+  clearOwn(); U.uShift.value = 0; U.uRise.value.y = 0; done = 0; U.uMarks.value = 0; round++; at(round === 2 ? 3.5 : .6, () => { act = 'diagonal'; tell('Touch star 1 of sky 1.', 40); });
+};
+const finish = () => {
+  act = 'rising'; rising = now; bell(220); bell(277.2, .5); bell(330, .5);
+  tell('Whatever list you are given, this finds a sky it has missed.', 8);
+  at(8.6, () => tell('So the skies can never be listed, not even by a list without end.', 8));
+  at(17.2, () => { bell(440, .5); tell('There are more of them than 1, 2, 3, … can ever count. A bigger infinity.', 11); }); at(20, () => { act = 'end'; }); at(29, () => { if (act === 'end') tell('Touch your sky to put this one on the list too, if you like.', 14); });
+};
+const calls = () => (act === 'diagonal' && now > ready && !going ? { r: done, c: done } : null);
+const ownCalls = () => (act === 'check' && checked > 0 && now - linkAt > 3) || act === 'end';
+const touch = w => {
+  wake(); if (!w) return false;
+  if (w.star && calls()) { diagonal(); return true; }
+  if (w.own && ownCalls()) { enlist(); return true; }
+  if (w.row !== undefined && act === 'check') { compare(w.row); return true; }
+  return false;
+};
+
+/* ---------- looking and touching ---------- */
+let mx = -1, my = -1, over = null, down = null;
+const nearRow = (r, x, y) => { let best = FAR; for (let c = 0; c < 14; c++) { const [ax, ay] = screen(at3(r, c)), [bx, by] = screen(at3(r, c + 1)), L = (bx - ax) ** 2 + (by - ay) ** 2, t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / L)); best = Math.min(best, Math.hypot(ax + t * (bx - ax) - x, ay + t * (by - ay) - y)); } return best; };
+const pick = (x, y, reach = 34) => {
+  const k = calls(); if (k) { const [sx, sy] = screen(at3(k.r, k.c)); if (Math.hypot(sx - x, sy - y) < reach) return { star: true }; }
+  if (ownCalls() && (act === 'end' && U.uRise.value.y > .5 ? y < innerHeight * .75 : nearRow(OWN, x, y) < reach)) return { own: true };
+  if (act === 'check') { let row, best = reach; for (let r = 0; r < 14; r++) { const d = nearRow(r, x, y); if (d < best) { best = d; row = r; } } if (row !== undefined) return { row }; }
+  return null;
+};
+canvas.addEventListener('pointerdown', e => { wake(); canvas.setPointerCapture(e.pointerId); const w = pick(e.clientX, e.clientY, 44); down = { x: e.clientX, y: e.clientY, yaw: yawT, pitch: pitchT, far: 0, hand: !!w?.star }; if (w?.star) touch(w); });
+canvas.addEventListener('pointermove', e => {
+  document.body.classList.toggle('mouse', e.pointerType === 'mouse'); mx = e.clientX; my = e.clientY; if (!down) return;
+  if (down.hand) { const w = pick(mx, my, 40); if (w?.star) touch(w); return; } // running your hand along the diagonal
+  const dx = mx - down.x, dy = my - down.y; down.far = Math.max(down.far, Math.hypot(dx, dy)); if (down.far > 7) { yawT = Math.max(-1.3, Math.min(1.3, down.yaw + dx * .0028)); pitchT = Math.max(-.7, Math.min(1.3, down.pitch + dy * .0028)); }
+});
+canvas.addEventListener('pointerup', e => { if (down && !down.hand && down.far <= 7) touch(pick(e.clientX, e.clientY)); down = null; if (e.pointerType !== 'mouse') mx = my = -1; });
+canvas.addEventListener('pointercancel', () => { down = null; }); canvas.addEventListener('pointerleave', () => { mx = my = -1; });
+addEventListener('keydown', e => {
+  if (e.key === 'ArrowLeft') yawT = Math.min(1.3, yawT + .14); else if (e.key === 'ArrowRight') yawT = Math.max(-1.3, yawT - .14); else if (e.key === 'ArrowUp') pitchT = Math.min(1.3, pitchT + .1); else if (e.key === 'ArrowDown') pitchT = Math.max(-.7, pitchT - .1);
+  else if (e.key === 'Enter' || e.key === ' ') touch(calls() ? { star: true } : ownCalls() && (act === 'end' || checked > 2) ? { own: true } : { row: (lastRow + 1) % 7 }); else return; e.preventDefault();
+});
+
+/* ---------- time ---------- */
+const step = dt => {
+  now += dt; U.uT.value = now; grade.uniforms.t.value = now; grade.uniforms.open.value = Math.min(1, now / 2.5);
+  const q = 1 - Math.exp(-dt * 7); yaw += (yawT - yaw) * q; pitch += (pitchT - pitch) * q;
+  cam.lookAt(Math.sin(yaw) * Math.cos(pitch), EYE + Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)); cam.updateMatrixWorld();
+  for (const c of cues.filter(c => now >= c[0])) { const i = cues.indexOf(c); if (i < 0) continue; cues.splice(i, 1); c[1](); }
+  if (now > hush) tell('');
+  if (fold !== null) U.uRise.value.x = 1 - Math.min(1, (now - fold) / 4.5);
+  if (run) { const want = Math.min(N, run.c0 + Math.floor(3 * (Math.exp((now - run.t0) * .55) - 1))); while (done < want) take(done); if (done >= N) swept(); }
+  if (going !== null) { U.uShift.value = Math.min(1, (now - going) / 3.4); if (U.uRise.value.y > 0) U.uRise.value.y = Math.max(0, U.uRise.value.y - dt / 2.4); if (now - going > 3.5) enlisted(); }
+  if (rising !== null) U.uRise.value.y = Math.min(1, (now - rising - .5) / 5) > 0 ? Math.min(1, (now - rising - .5) / 5) : 0;
+  const ease = (o, k, want, rate = 3) => { o[k] += (want - o[k]) * (1 - Math.exp(-dt * rate)); };
+  const k = calls(); if (k) U.uCall.value.set(k.r, k.c, U.uCall.value.z); ease(U.uCall.value, 'z', k ? 1 : 0, k ? 3 : 14);
+  ease(U.uDiag, 'value', act === 'diagonal' || act === 'sweeping' ? 1 : 0, 2); ease(U.uList, 'value', act === 'rising' || act === 'end' && rising !== null ? .16 : 1, 1.2); ease(U.uOwnCall, 'value', ownCalls() ? 1 : 0); ease(U.uFin, 'value', rising !== null ? 1 : .3, .7);
+  const link = now - linkAt; ease(U.uRow.value, 'y', link >= 0 && link < 6 ? 1 : 0, 4); LU.uLink.value = link < 0 || link > 6.5 ? 0 : smooth(.1, .8, link) * (1 - smooth(5.5, 6.5, link));
+  over = down && (down.far > 7) ? null : mx < 0 ? null : pick(mx, my); $('wisp').style.transform = `translate(${mx}px,${my}px) scale(${over ? 1.7 : 1})`;
+  labels.forEach(f => f(dt)); stateTex.needsUpdate = true;
+};
+let prev = 0, slow = 0, count = 0, auto = true;
+const frame = t => {
+  if (!auto) return; requestAnimationFrame(frame); const raw = (t - prev) / 1000; prev = t; step(Math.min(Math.max(raw, 0), .05)); composer.render();
+  if (raw < .5 && now > 3) { slow += raw; if (++count === 50) { if (slow / 50 > (phone ? .036 : .024) && ratio > (phone ? 1.1 : .7)) { ratio = Math.max(phone ? 1.1 : .7, ratio * .82); resize(); } slow = count = 0; } }
+};
+requestAnimationFrame(t => { prev = t; frame(t); });
+// for stills and checks: stop the clock and move it by hand
+window.skies = { still() { auto = false; }, go(s) { for (let i = 0; i < s * 20; i++) step(.05); composer.render(); }, spot: (r, c) => screen(at3(r, c)), OWN,
+  state: () => ({ now: +now.toFixed(1), act, done, round, checked, calls: calls(), own: ownCalls(), rise: U.uRise.value.y, words: $('say').classList.contains('gone') ? '' : $('say').textContent,
+    differs: Array.from({ length: N }, (_, r) => Array.from({ length: N }, (_, c) => lit(r, c) !== lit(OWN, c)).indexOf(true)), onDiagonal: Array.from({ length: N }, (_, r) => lit(r, r) !== lit(OWN, r)).every(Boolean), first: Array.from({ length: N }, (_, c) => +lit(0, c)).join(''), mine: Array.from({ length: N }, (_, c) => +lit(OWN, c)).join('') }) };
+</script>
+</body>
+</html>
