@@ -45,7 +45,7 @@ wakes and calls is `core/sieveLight.ts`.
 - **Headset**: trigger, pinch, or reaching into a pillar touches it. Stick forward aims a teleport, sideways snaps 30 degrees.
   On leaving VR the page says how smoothly it ran.
 - `?multiview` draws both eyes at once. It is off because it has never been run on a real headset.
-- Its lines in `src/copy.ts` (`sieve-*`) are drafts until Dalton approves the wording.
+- Its lines in `src/copy.ts` (`sieve-*`) were approved by Dalton on Dec 23, 2026.
 
 ## Earning by doing
 
