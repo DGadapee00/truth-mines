@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- THROWAWAY SPIKE. It answers one question: can you feel why there is a pi in 1 + 1/4 + 1/9 + ... = pi^2/6?
+<!-- THROWAWAY SPIKE. It asks what 1 + 1/4 + 1/9 + ... adds up to, and tries to let you feel why the answer, pi^2/6, has a pi in it.
      Desktop only, no tests, not part of the app. Johan Wastlund's lighthouse argument, computed here, not faked:
      - Lengths are measured in steps along the shore. The first lake is 2 around, so its light, straight across, is 2/pi away.
      - Doubling the lake replaces a light at P by lights at A and B, on the line through P and the new centre. The angle at you is
@@ -29,14 +29,15 @@ body.mouse canvas{cursor:none}
 body.mouse #wisp{opacity:.85}
 #say{position:fixed;left:16px;right:16px;bottom:7vh;text-align:center;pointer-events:none;opacity:1;transition:opacity 2.5s;text-shadow:0 0 18px #02040d,0 0 6px #02040d}
 #say.gone{opacity:0}
-#say b{font-weight:300;letter-spacing:.02em;white-space:nowrap}
+#say{font-variant-numeric:lining-nums}
+#say b{font:300 .92em Marcellus,Georgia,serif;letter-spacing:.02em;white-space:nowrap}
 #say[data-draft]::after{content:'draft';display:block;color:#a8955c;font:600 11px/1.5 ui-monospace,Menlo,monospace;letter-spacing:.08em;text-transform:uppercase}
 </style>
 </head>
 <body>
-<canvas id="c" tabindex="0" aria-label="A small dark lake with one lighthouse across it. Press Enter to touch what is calling."></canvas>
+<canvas id="c" tabindex="0" aria-label="A row of lighthouses along a dark shore, and a small lake. Press Enter to touch what is calling."></canvas>
 <div id="wisp"></div>
-<div id="say" data-draft aria-live="polite">Touch the lighthouse.</div>
+<div id="say" data-draft aria-live="polite" class="gone"></div>
 <script type="module">
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -302,7 +303,7 @@ let twoTone = 0; // 1: the ring shows only odd (gold) and even (blue)
 const drawRing = () => {
   // from the top: the right-hand lights clockwise, the left-hand ones the other way, nearest first
   ringData.fill(0); const right = [], left = []; let all = 0;
-  sets.slice(0, 3).forEach((set, i) => set.s.forEach((s, j) => { const o = (i * W + j) * 4, w = tex[o + 2]; if (w < 1e-4) return; const x = tex[o] / STEP, z = tex[o + 1] / STEP, share = w / (x * x + z * z) / FIRST; all += share; (s > 0 ? right : left).push([Math.abs(s) + (i === 2 ? 1e6 : 0), share, ((i + SETS) * W + j) * 4, i === 2 ? [.3, .62, 1] : [1, .72, .3]]); }));
+  sets.slice(0, 3).forEach((set, i) => set.s.forEach((s, j) => { const o = (i * W + j) * 4, w = tex[o + 2]; if (w < 1e-4) return; const x = tex[o] / STEP, z = tex[o + 1] / STEP, share = w / (x * x + z * z) / FIRST; all += share; (s > 0 ? right : left).push([Math.abs(s) + (i === 2 && !act.startsWith('ask') ? 1e6 : 0), share, ((i + SETS) * W + j) * 4, i === 2 ? [.3, .62, 1] : [1, .72, .3]]); }));
   const paint = (list, dir) => {
     list.sort((a, b) => a[0] - b[0]); let at = 0, prev = 0;
     for (const [s, share, c, group] of list) { const from = at * RN; at += share; const to = at * RN; const gap = s !== prev && to - from > 5 ? 2 : 0; prev = s;
@@ -385,7 +386,7 @@ try { renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPrefer
 catch { document.getElementById('say').textContent = 'This scene needs WebGL, and this browser has it switched off.'; throw new Error('no WebGL'); }
 const cam = new THREE.PerspectiveCamera(58, 1, .05, 9000);
 const eye = new THREE.Vector3(3.5, 2.55, -5.7), goal = eye.clone();
-let yaw = -.43, pitch = .045, yawT = yaw, pitchT = pitch;
+let yaw = -1.12, pitch = .045, yawT = yaw, pitchT = pitch;
 const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 });
 const composer = new EffectComposer(renderer, target);
 composer.addPass(new RenderPass(scene, cam));
@@ -435,14 +436,26 @@ const bell = (f, v = 1) => [[1, .2, 5], [1.003, .12, 5], [2, .09, 3.4], [3, .06,
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const words = document.getElementById('say'); let hush = Infinity, now = 0;
 const tell = (t, secs = 0) => { if (t) words.innerHTML = t; words.classList.toggle('gone', !t); hush = t ? now + secs : Infinity; };
-let k = 0, live = 0, turn = null, run = false, act = 'start', cues = [], measured = 1e9, slid = 1e9, swing = null, K = kOf(0), told = false;
+let k = 0, live = 0, turn = null, run = false, act = 'asking', since = 0, cues = [], measured = 1e9, slid = 1e9, swing = null, K = kOf(0), told = false;
 const at = (t, f) => cues.push([now + t, f]);
-let started = 0;
+let started = 0, curl = null, endless = 0;
+// first the question: the row of lights at 1, 2, 3, 4..., and what they add up to
 const begin = () => {
-  started = now; told = false;
-  k = 0; live = 0; turn = null; run = false; act = 'start'; cues = []; K = kOf(0);
-  fill(0, shoreSteps(0)); fill(1, []); sets[0].K = kOf(0); const t0 = now; sets[0].w = () => smooth(.4, 2.6, now - t0); sets[1].w = sets[2].w = () => 0; sets[2].K = 0;
-  U.uFin.value = 0; NU.uNum.value = 0; gauge.uG.value = gauge.uRound.value = gauge.uStraight.value = 0; measured = 1e9; twoTone = 0; hold(''); sets[3].w = () => 0; sets[3].K = 0; sets[3].far = 1; slid = 1e9;
+  since = now; k = 0; live = 0; turn = curl = null; run = told = false; act = 'asking'; cues = []; K = endless = 0; const t0 = now;
+  fill(0, Array.from({ length: 512 }, (_, i) => 2 * i + 1)); fill(1, []); sets.forEach(set => { set.K = 0; set.far = 1; set.flash = -1e6; });
+  const w = s => (s < 0 ? 0 : smooth(0, .7, now - t0 - 4 - 1.7 * Math.log(s))); sets[0].w = sets[2].w = w; sets[1].w = sets[3].w = () => 0;
+  gauge.uG.value = gauge.uRound.value = gauge.uStraight.value = 0; measured = slid = 1e9; twoTone = 0; hold(''); U.uFin.value = .6;
+  at(.5, () => tell('What is <b>1 + 1/4 + 1/9 + 1/16 + …</b>, added up forever?', 6.5));
+  at(7.5, () => tell('Make each one a light. A light gives you 1 ÷ distance², so 3 steps away it gives 1/9.', 8));
+  at(15, () => hold('?')); at(16.5, () => { act = 'ask'; tell('About 1.645. But what number is that, exactly?', 9); }); at(26.5, () => { if (act === 'ask') tell('Touch the globe.', 30); });
+};
+// then the hunt: the straight shore curls up into the smallest lake
+const shrink = () => {
+  act = 'curling'; const t0 = now; bell(220); bell(330, .4); hold(''); tell('To find out, start with something much smaller.', 7);
+  const was = [sets[0].w, sets[2].w]; sets[0].w = s => was[0](s) * (1 - smooth(0, 2.2, now - t0)); sets[2].w = s => was[1](s) * (1 - smooth(0, 2.2, now - t0));
+  curl = t0; swing = { t0: now + 1, from: yaw, to: -.43, secs: 5.5 };
+  at(2.6, () => { endless = 0; fill(0, shoreSteps(0)); sets[0].K = kOf(0); sets[0].w = () => smooth(5.4, 7.4, now - t0); sets[2].w = () => 0; });
+  at(8, () => { curl = null; K = kOf(0); act = 'start'; started = now - 2.6; tell('Touch the lighthouse.', 30); });
 };
 const double = secs => {
   const from = live, to = 1 - live, t0 = now, k0 = k; k++; live = to;
@@ -478,7 +491,7 @@ const half = () => {
 const every = () => {
   act = 'filling'; const t0 = now; bell(220); bell(277.2, .5); hold('?');
   sets[2].w = s => smooth(0, 3, now - t0 - .5 - Math.min(s, 40) * .09); sets[2].flash = now + 1.5;
-  tell('Now a light at every number. How much is that?', 9); at(6, () => { act = 'every'; });
+  tell('Now a light at every number: the row we began with.', 9); at(6, () => { act = 'every'; });
 };
 const slide = () => {
   act = 'sliding'; const t0 = now; slid = now; bell(220); bell(330, .5); bell(440, .3);
@@ -486,13 +499,13 @@ const slide = () => {
   tell('Slide a copy of the whole row twice as far away. Every light in it gives you a quarter as much.', 9);
   at(9.5, () => { sets[2].flash = now; bell(440, .6); tell('It lands on 2, 4, 6, 8… So the even numbers give a quarter of everything.', 8); });
   at(18, () => tell('Then the odd numbers give the other three quarters, and that is <b>π²/8</b>.', 8));
-  at(26.5, () => { hold('π²/6'); bell(220); bell(277.2, .5); bell(330, .5); tell('So everything is <b>1 + 1/4 + 1/9 + 1/16 + … = π²/6</b>', 16); }); at(34, () => { act = 'end'; });
+  at(26.5, () => { hold('π²/6'); bell(220); bell(277.2, .5); bell(330, .5); tell('So that number is <b>1 + 1/4 + 1/9 + 1/16 + … = π²/6</b>', 16); }); at(34, () => { act = 'end'; });
 };
-const orbCalls = () => ['line', 'half', 'every', 'end'].includes(act);
+const orbCalls = () => ['ask', 'line', 'half', 'every', 'end'].includes(act);
 const lampsCall = () => (act === 'start' || act === 'lake') && !turn && !run && now - started > 3.2;
 const touch = what => {
   wake();
-  if (what === 'orb' && orbCalls()) { tell(''); if (act === 'line') half(); else if (act === 'half') every(); else if (act === 'every') slide(); else { swing = { t0: now, from: yaw, to: -.43, secs: 4 }; tell('Touch the lighthouse.', 12); begin(); } return true; }
+  if (what === 'orb' && orbCalls()) { tell(''); if (act === 'ask') shrink(); else if (act === 'line') half(); else if (act === 'half') every(); else if (act === 'every') slide(); else begin(); return true; }
   if (what === 'lamp' && lampsCall() && act === 'start') { measure(); return true; }
   if (what === 'lamp' && lampsCall()) { tell(''); if (k === 4) run = true; double(k < 4 ? 4.8 : 3.6); return true; }
   return false;
@@ -532,15 +545,17 @@ const step = dt => {
   if (now > hush) tell('');
   let surge = 0; GU.uGo.value = 0;
   if (turn?.flat) { const e = smooth(0, 7, now - turn.t0); K = turn.K0 * (1 - e); sets[live].K = K; U.uFin.value = .6 * e; NU.uNum.value = smooth(6, 10, now - turn.t0); }
+  else if (curl) { const e = smooth(1, 7.6, now - curl); K = e ? 2e-4 * (kOf(0) / 2e-4) ** e : 0; if (now - curl < 2.5) sets[0].K = sets[2].K = K; else sets[2].K = 0; U.uFin.value = .6 * (1 - e); NU.uNum.value = 1 - smooth(0, 1.5, now - curl); surge = .8 * Math.sin(Math.PI * e); }
+  else if (act.startsWith('ask')) { NU.uNum.value = 1; endless = smooth(0, 1.5, now - since - 16); }
   else if (turn) { const x = (now - turn.t0) / turn.secs; K = kOf(turn.k0 + smooth(.08, .86, x)); GU.uGo.value = Math.min(1, x / .95); surge = Math.sin(Math.PI * Math.min(1, x)); if (x >= 1) { turn = null; K = kOf(k); gives.instanceCount = gifts.instanceCount = 0; settled(); } }
   const m = now - measured, fade = 1 - U.uK.value / (kOf(0) / STEP), gone = Math.max(0, 1 - fade * 3);
   gauge.uG.value = m >= 0 ? gone : 0; gauge.uRound.value = smooth(.8, 4.5, m); gauge.uStraight.value = smooth(8, 10.5, m);
   steps.forEach(l => l.show(smooth(3, 4.5, m) * gone * (1 - .6 * smooth(9, 10, m)))); acrossLabel.show(smooth(9.5, 11, m) * gone);
   // the globe's number: what it is, and under it what the lights standing there really add up to
   holdsNow += ((held && now - heldAt > .5 ? 1 : 0) - holdsNow) * (1 - Math.exp(-dt * 4)); if (held && now - heldAt > .45) holds.say(held); else if (now - heldAt < .45) holdsNow *= Math.exp(-dt * 9);
-  holds.show(holdsNow); exact.say((total * FIRST).toFixed(3)); exact.show(gauge.uStraight.value > 0 || k > 0 || act === 'end' ? smooth(16.5, 18, m) * .6 : 0);
+  holds.show(holdsNow); exact.say((total * FIRST).toFixed(3)); exact.show(gauge.uStraight.value > 0 || k > 0 || act === 'end' ? smooth(16.5, 18, m) * .6 : act.startsWith('ask') ? smooth(4, 5, now - since) * .6 : curl ? .6 * (1 - smooth(0, 1, now - curl)) : 0);
   sets[3].far = 1 + smooth(2, 8.5, now - slid); twoTone += ((now - slid > 9.5 ? 1 : 0) - twoTone) * (1 - Math.exp(-dt * 1.5));
-  if (swing) { const e = smooth(0, swing.secs, now - swing.t0); if (down) swing = null; else { yaw = yawT = swing.from + (swing.to - swing.from) * e; if (e >= 1) swing = null; } }
+  if (swing) { const e = smooth(0, swing.secs, now - swing.t0); if (down && down.far > 7) swing = null; else { yaw = yawT = swing.from + (swing.to - swing.from) * e; if (e >= 1) swing = null; } }
   U.uK.value = K / STEP; U.uSurge.value += (surge - U.uSurge.value) * (1 - Math.exp(-dt * 6));
   sets.forEach((set, i) => set.s.forEach((s, j) => { const o = (i * W + j) * 4, w = set.w(s); tex[o + 2] = w; if (w <= 0) return; const p = arc(s * (set.far || 1), set.K); tex[o] = p[0] * STEP; tex[o + 1] = p[1] * STEP; tex[o + 3] = set.flash + Math.min(j * .02, 1); }));
   lampTex.needsUpdate = true; total = drawRing() + beyond(); hear();
@@ -548,7 +563,7 @@ const step = dt => {
   over = down && down.far > 7 ? '' : mx < 0 ? '' : pick(mx, my, 22); wisp.style.transform = `translate(${mx}px,${my}px) scale(${over ? 1.7 : 1})`;
 };
 // once the shore is straight the row never ends: what the lights past the last one drawn would add (odd: 1/2048 a side, even: 1/4096)
-const beyond = () => (k < LAST ? 0 : (1 - K / kOf(LAST)) * ((sets[live].w(1023) + sets[live].w(-1023)) / 2048 + sets[2].w(2048) / 4096) / FIRST);
+const beyond = () => (k < LAST ? endless : (1 - K / kOf(LAST))) * ((sets[live].w(1023) + sets[live].w(-1023)) / 2048 + sets[2].w(2048) / 4096) / FIRST;
 let prev = 0, slow = 0, count = 0, auto = true;
 const frame = t => {
   if (!auto) return; requestAnimationFrame(frame);
@@ -556,7 +571,7 @@ const frame = t => {
   // if this machine cannot keep up, soften the picture a little instead of stuttering
   if (raw < .5 && now > 3) { slow += raw; if (++count === 50) { if (slow / 50 > .024 && ratio > .7) { ratio = Math.max(.7, ratio * .82); resize(); } slow = count = 0; } }
 };
-begin(); hush = 40;
+begin();
 requestAnimationFrame(t => { prev = t; frame(t); });
 // for taking stills: stop the clock and move it by hand
 window.lights = { touch, pick, yaw: () => yaw, still() { auto = false; }, go(s) { for (let i = 0; i < s * 20; i++) step(.05); composer.render(); }, look(y, p) { yaw = yawT = y; pitch = pitchT = p; }, state: () => ({ now: +now.toFixed(2), k, act, total, held, words: words.classList.contains('gone') ? '' : words.textContent, over, lampsCall: lampsCall(), orb: orbCalls(), info: renderer.info.render }) };
