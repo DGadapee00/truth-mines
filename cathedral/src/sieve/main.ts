@@ -320,11 +320,18 @@ async function start() {
   look(flatKind);
   rules.begin(0);
   words.say(lines.look(), 0, 20);
-  if (await navigator.xr?.isSessionSupported('immersive-vr').catch(() => false)) {
-    look('headset'); // ready beforehand, so that stepping in does not wait
-    look(flatKind);
-    enter.hidden = false;
-  }
+  const offerVr = async () => {
+    const there = !!(await navigator.xr?.isSessionSupported('immersive-vr').catch(() => false));
+    if (session || entering) return;
+    if (there) {
+      look('headset'); // ready beforehand, so that stepping in does not wait
+      look(flatKind);
+    }
+    enter.hidden = !there;
+  };
+  await offerVr();
+  // a headset can be plugged in or switched on while the page is open
+  navigator.xr?.addEventListener('devicechange', () => void offerVr());
 
   // For tests and for taking stills: read the state, and move the clock by hand.
   Object.assign(window, {

@@ -95,6 +95,7 @@ test.describe('in the headset', () => {
   const trigger = (page: Page, v: number) => page.evaluate(`${ctl}.updateButtonValue('trigger', ${v})`);
 
   async function enter(page: Page) {
+    await expect(page.locator('#enter-vr')).toBeVisible();
     await page.click('#enter-vr');
     await expect.poll(async () => (await state(page)).xr, { timeout: 30_000 }).toBe(true);
     await page.evaluate("window.IWER_DEVICE.controlMode = 'programmatic'");
@@ -113,6 +114,16 @@ test.describe('in the headset', () => {
     const q = [Math.cos(yaw) * Math.sin(pitch), Math.sin(yaw) * Math.cos(pitch), -Math.sin(yaw) * Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)];
     await page.evaluate(`(() => { const c = ${ctl}; c.position.set(0, 1.3, 0); c.quaternion.set(${q.join(',')}); })()`);
   }
+
+  test('Enter VR is offered when the headset is slow to appear, or is switched on after the page opened', async ({ page }) => {
+    await page.route(/iwsdk|iwer/i, async (r) => { await new Promise((done) => setTimeout(done, 2500)); await r.continue(); });
+    await open(page);
+    await expect(page.locator('#enter-vr')).toBeVisible();
+    await page.evaluate("navigator.xr.isSessionSupported = async () => false; navigator.xr.dispatchEvent(new Event('devicechange'))");
+    await expect(page.locator('#enter-vr')).toBeHidden();
+    await page.evaluate("navigator.xr.isSessionSupported = async () => true; navigator.xr.dispatchEvent(new Event('devicechange'))");
+    await expect(page.locator('#enter-vr')).toBeVisible();
+  });
 
   test('point and pull the trigger; the same numbers stand after stepping out and back in', async ({ page }) => {
     await open(page);
