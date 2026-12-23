@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activity, doors, hints, intro, line, places, REVIEWED_LINES } from './copy';
+import { activity, doors, hints, intro, line, places, REVIEWED_LINES, sieve } from './copy';
 
 const everyLine = () => [
   activity.lookFirst(), activity.rightStack('12 = 2² · 3'), activity.alreadyApart('12 = 2² · 3'), activity.notPrime(4), activity.notPrime(1), activity.wrongProduct(6, 12), activity.nothing(),
@@ -8,10 +8,11 @@ const everyLine = () => [
   doors.open('Number theory', 'Click, or press Enter,'), doors.dim('Algebra'), doors.sealed('Topology'), doors.notOpen('Sets'), doors.unbuilt('Algebra'),
   ...Object.values(hints).map((h) => h()),
   intro.gate(), intro.ready(),
+  ...Object.values(sieve).map((s) => s()),
 ];
 
 describe('the app’s own lines', () => {
-  it('are the lines Dalton Gadapee approved on Oct 11, 2026, and an unknown id is still a draft', () => {
+  it('are the lines Dalton Gadapee approved on Oct 11 and Dec 23, 2026, and an unknown id is still a draft', () => {
     const lines = everyLine();
     const ids = [...new Set(lines.map((l) => l.id))].sort();
     expect([...REVIEWED_LINES].sort()).toEqual(ids);

@@ -33,6 +33,20 @@ works without the Worker, with progress kept on the device.
 - On a return visit a trigger or click during the drift fades straight to the dais. The first visit
   always plays in full.
 
+## The sieve of light
+
+`sieve.html` (`src/sieve/`) is a page of its own: the numbers 1 to 100 as pillars of woven light on dark water.
+Touching one dissolves its multiples; after 2, 3, 5 and 7, touching 11 shows why nothing is left to take. It uses plain
+three.js, not the IWSDK runtime. Where everything stands is `data/sieve-light.json` (`pipeline/sieve_light.py`); what falls,
+wakes and calls is `core/sieveLight.ts`.
+
+- **Two looks** (`look.ts`): `desk` ends in bloom; `headset` has its glow painted in, screen blending, a sky painted once,
+  and detail by distance (`detail.ts`). `?look=headset` or `?look=desk` forces one on the flat page.
+- **Headset**: trigger, pinch, or reaching into a pillar touches it. Stick forward aims a teleport, sideways snaps 30 degrees.
+  On leaving VR the page says how smoothly it ran.
+- `?multiview` draws both eyes at once. It is off because it has never been run on a real headset.
+- Its lines in `src/copy.ts` (`sieve-*`) were approved by Dalton on Dec 23, 2026.
+
 ## Earning by doing
 
 An idea is earned by doing, then explaining to Trurl, in the same visit (core/doing.ts holds the rules).

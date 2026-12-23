@@ -16,7 +16,7 @@ export interface Line {
 }
 
 /**
- * Ids Dalton Gadapee approved on Oct 11, 2026. A line whose id is not here is still a draft.
+ * Ids Dalton Gadapee approved on Oct 11, 2026, and the sieve of light's six on Dec 23, 2026. A line whose id is not here is still a draft.
  * Trurl's sleeping hint and the lost-thread line are not in this file, and stay drafts.
  */
 export const REVIEWED_LINES: ReadonlySet<string> = new Set<string>([
@@ -26,6 +26,7 @@ export const REVIEWED_LINES: ReadonlySet<string> = new Set<string>([
   'door-open', 'door-dim', 'door-sealed', 'door-not-open', 'door-unbuilt',
   'xr-ready', 'xr-skip', 'xr-look', 'xr-point', 'xr-road', 'xr-plaza', 'xr-overlook', 'xr-talk',
   'intro-gate', 'intro-ready',
+  'sieve-look', 'sieve-look-vr', 'sieve-left', 'sieve-right', 'sieve-behind', 'sieve-who',
 ]);
 
 /** For tests only: pretend a person approved these ids, as editing the set above would */
@@ -82,4 +83,14 @@ export const hints = {
 export const intro = {
   gate: () => line('intro-gate', 'A cathedral of mathematics, built from the formal record. You will cross a threshold, choose a door, and earn ideas by doing them and then explaining them to Trurl.'),
   ready: () => line('intro-ready', 'Press begin to cross the threshold. You can look around the whole way; nothing turns your view for you.'),
+};
+
+/** The sieve of light. Dalton approved the wording on Dec 23, 2026. */
+export const sieve = {
+  look: () => line('sieve-look', 'Drag to look around. Touch a light.'),
+  lookVr: () => line('sieve-look-vr', 'Look around. Point at a light, and pull the trigger.'),
+  left: () => line('sieve-left', 'Something is calling, to your left.'),
+  right: () => line('sieve-right', 'Something is calling, to your right.'),
+  behind: () => line('sieve-behind', 'Something is calling, behind you.'),
+  who: () => line('sieve-who', 'Well, well. Who got there first?'),
 };

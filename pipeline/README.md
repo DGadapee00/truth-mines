@@ -18,6 +18,7 @@ stage reads the previous stage's file in `pipeline/build/` and can be rerun alon
 | plane | `config.yaml` (needs no set.mm) | `data/plane-number-theory.json` | The number theory plane: road, stacks, threads, hues, sieve plaza, overlook |
 | cathedral | `config.yaml` (needs no set.mm) | `data/cathedral.json` | The hub: hall, twelve doors with pedestals and previews, the fractal threshold, the vault |
 | pathways | `config.yaml`, curate | `data/pathways.json` | The route behind each door: entry requirements, stretches, moments; every id checked against the landmarks |
+| sieve | `config.yaml` (needs no set.mm) | `data/sieve-light.json` | The sieve of light: where the numbers 1 to 100 and 121 stand, their factors, colours and pitches |
 
 `python -m pipeline show LABEL` prints a statement and set.mm's own description of it. Read it
 before naming a landmark.

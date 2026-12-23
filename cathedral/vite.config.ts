@@ -8,7 +8,7 @@ const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 // The pipeline's data (../data, built by `python -m pipeline`, never edited by hand) is served at
 // /data/ in development and copied to dist/data in a build. Only what the cathedral reads goes
 // into the build: scene.json (the Inside view's 4 MB) stays out.
-const DATA_FILES = ['cathedral.json', 'pathways.json', 'graph.json', 'plane-number-theory.json'];
+const DATA_FILES = ['cathedral.json', 'pathways.json', 'graph.json', 'plane-number-theory.json', 'sieve-light.json'];
 
 function pipelineData(): Plugin {
   const dir = (f: string) => here(`../data/${f}`);
@@ -40,7 +40,7 @@ export default defineConfig({
     outDir: 'dist',
     sourcemap: process.env.NODE_ENV !== 'production',
     target: 'esnext',
-    rollupOptions: { input: './index.html' },
+    rollupOptions: { input: { index: here('./index.html'), sieve: here('./sieve.html') } },
   },
   esbuild: { target: 'esnext' },
   resolve: {

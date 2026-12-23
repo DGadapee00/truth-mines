@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sieve of light</title>
+    <meta name="description" content="The numbers from 1 to 100 as pillars of light on dark water. Touch one and its multiples dissolve, until only the primes are left." />
+  </head>
+  <body>
+    <canvas id="c" tabindex="0" aria-label="Pillars of light for the numbers 1 to 100. Press Enter to touch the one that is calling."></canvas>
+    <div id="wisp"></div>
+    <div id="say" class="gone" aria-live="polite"></div>
+    <p id="note" hidden></p>
+    <button id="enter-vr" hidden>Enter VR</button>
+    <!-- Last, so that in development the emulated headset is there before the scene looks for one -->
+    <script type="module" src="/src/sieve/main.ts"></script>
+  </body>
+</html>
