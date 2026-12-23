@@ -1,12 +1,13 @@
 <!DOCTYPE html>
 <!-- THROWAWAY SPIKE. It answers one question: can the sieve be beautiful? Desktop only, no tests, not part of the app.
+     The proof: after 7, touching 11 drops nothing, since 2, 3, 5 and 7 took all its multiples up to 100; 11 x 11 = 121 is past the edge.
      Everything shown is computed here: strands are real prime factors, a pillar's height is ln n, its place is
      the square-root spiral (r = c*sqrt(n), angle = 2*pi*sqrt(n)), and its note is the nth harmonic of 55 Hz. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <title>Sieve of light</title>
-<meta name="claude:search" content="An interactive 3D scene of the sieve of Eratosthenes. The numbers 1 to 100 stand as pillars of woven light on dark water; touching one rings a note and dissolves its multiples into sparks until only the primes remain. Dark, luminous, with generated sound.">
+<meta name="claude:search" content="An interactive 3D scene of the sieve of Eratosthenes. The numbers 1 to 100 stand as pillars of woven light on dark water; touching one rings a note and dissolves its multiples into sparks until only the primes remain, and 11 shows why four touches were enough. Dark, luminous, with generated sound.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/cormorant-garamond@5.2.5/300.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/marcellus@5.3.1/400.css">
@@ -28,7 +29,7 @@ body.mouse #wisp{opacity:.85}
 <body>
 <canvas id="c" tabindex="0" aria-label="Pillars of light for the numbers 1 to 100. Press Enter to touch the one that is calling."></canvas>
 <div id="wisp"></div>
-<div id="say">Drag to look around. Touch a light.</div>
+<div id="say" aria-live="polite">Drag to look around. Touch a light.</div>
 <script type="module">
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -38,11 +39,12 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 
 /* ---------- the numbers ---------- */
 const N = 100, C = 2.6, WAVE = 7.5;
+const OUT = 121; // 11 x 11: the first number that needs 11, and it lies past the edge
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const factor = n => { const f = []; for (let p = 2; n > 1; p++) while (n % p === 0) { f.push(p); n /= p; } return f; };
-const F = Array.from({ length: N + 1 }, (_, n) => (n < 2 ? [] : factor(n)));
+const F = Array.from({ length: OUT + 1 }, (_, n) => (n < 2 ? [] : factor(n)));
 const PX = [], PZ = [], H = [];
-for (let n = 0; n <= N; n++) {
+for (let n = 0; n <= OUT; n++) {
   const q = Math.sqrt(n), a = 2 * Math.PI * q;
   PX[n] = C * q * Math.cos(a); PZ[n] = C * q * Math.sin(a);
   H[n] = n < 2 ? 0.55 : 1.75 * Math.log(n);
@@ -56,15 +58,16 @@ let seed = 7;
 const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
 
 /* ---------- live state, read by every shader ---------- */
-const state = new Float32Array(128 * 2 * 4);
+const state = new Float32Array(128 * 3 * 4);
 const FAR = 1e6;
 const S = (n, i, v) => { state[n * 4 + i] = v; };           // 0 birth, 1 death, 2 glow, 3 flash time
 const G = (n, i) => state[n * 4 + i];
-for (let n = 0; n <= N; n++) {
+for (let n = 0; n <= OUT; n++) {
+  if (n > N) S(n, 0, FAR);
   S(n, 1, FAR); S(n, 3, -FAR);
   const o = (128 + n) * 4; state[o] = PX[n]; state[o + 1] = PZ[n]; state[o + 2] = H[n]; state[o + 3] = 0; // 3 = calling
 }
-const stateTex = new THREE.DataTexture(state, 128, 2, THREE.RGBAFormat, THREE.FloatType);
+const stateTex = new THREE.DataTexture(state, 128, 3, THREE.RGBAFormat, THREE.FloatType);
 stateTex.needsUpdate = true;
 const R = 6;
 const U = {
@@ -78,6 +81,9 @@ precision highp float; precision highp sampler2D;
 uniform sampler2D uS; uniform float uT,uFin,uCalm; uniform vec2 uRes;
 vec4 st(float n){return texelFetch(uS,ivec2(int(n+.5),0),0);}
 vec4 pl(float n){return texelFetch(uS,ivec2(int(n+.5),1),0);}
+vec3 taker(float n){return texelFetch(uS,ivec2(int(n+.5),2),0).rgb;}   // the colour of whoever took this number
+// a fallen number can be woken for a while: it shows as a ghost in its taker's colour
+float ghost(vec4 s){float a=uT-s.w;return step(s.y+1.,s.w)*smoothstep(0.,.7,a)*(1.-smoothstep(7.,10.,a));}
 float h1(float x){return fract(sin(x*127.1)*43758.5453);}
 float grown(float n){float g=clamp((uT-st(n).x)/3.2,0.,1.);return 1.-pow(1.-g,4.);}
 // one point on one filament: t up the pillar, s of c strands, a filament phase and spread
@@ -155,7 +161,8 @@ put(new THREE.CircleGeometry(280, 96).rotateX(-Math.PI / 2), new THREE.ShaderMat
 
 /* ---------- filaments: every pillar and its reflection ---------- */
 const SEG = 56, FIL = [];
-for (let n = 2; n <= N; n++) {
+for (let n = 2; n <= OUT; n++) {
+  if (n > N && n < OUT) continue;
   const f = F[n], per = f.length === 1 ? 40 : Math.max(8, Math.round(40 / f.length));
   f.forEach((p, s) => { const c = colour(p); for (let k = 0; k < per; k++) FIL.push([n, s, f.length, rnd(), Math.pow(rnd(), .8), c.r, c.g, c.b]); });
 }
@@ -192,9 +199,11 @@ const filament = mirror => new THREE.ShaderMaterial({
    e*=1.+s.z*2.2+L.w*(.6+.5*sin(uT*2.2))+fl*2.6+uFin*prime*(.25+.75*smoothstep(4.,16.,dist));
    e*=mix(.5,1.,smoothstep(1.,9.,dist));
    e*=mix(.55,1.,b.x)*min(want/w,1.)*exp(-max(dist-6.,0.)*.022);
+   if(a.x>100.5)e*=2.6;
    vA=e*smoothstep(0.,.25,(uT-s.x));
    vC=mix(b.yzw,vec3(1.),min(.12+.5*pulse*t+fl*.25+uFin*prime*.12*t,.7));
-   vT=t;vE=position.y;vF=a.w;vP=(uT-s.y)/DIS;}`,
+   vT=t;vE=position.y;vF=a.w;vP=(uT-s.y)/DIS;
+   float gh=ghost(s);if(gh>0.){vP=-1.;vA*=gh*1.8;vC=mix(taker(a.x),vec3(1.),.08+.3*pulse*t);}}`,
   fragmentShader: COMMON + `varying vec3 vC;varying float vT,vE,vF,vP,vA;
   void main(){float edge=1.-vE*vE;float e=vA*edge*smoothstep(1.,.88,vT);
    float k=fray(vT,vF);float gone=smoothstep(k-.02,k+.02,vP);float hot=smoothstep(k-.16,k,vP)*step(0.,vP);
@@ -211,16 +220,17 @@ put(fgeo, filament(0), 5);
 const quad = () => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); return g; };
 const mix = n => { const c = new THREE.Color(0, 0, 0); if (n < 2) return new THREE.Color('#fff0d0'); F[n].forEach(p => c.add(colour(p))); return c.multiplyScalar(1 / F[n].length); };
 const perN = quad(), ids = [], cols = [];
-for (let n = 1; n <= N; n++) { ids.push(n); const c = mix(n); cols.push(c.r, c.g, c.b); }
+for (let n = 1; n <= OUT; n++) { if (n > N && n < OUT) continue; ids.push(n); const c = mix(n); cols.push(c.r, c.g, c.b); }
 perN.setAttribute('n', new THREE.InstancedBufferAttribute(new Float32Array(ids), 1));
 perN.setAttribute('col', new THREE.InstancedBufferAttribute(new Float32Array(cols), 3));
-perN.instanceCount = N;
+perN.instanceCount = N + 1;
 put(perN, new THREE.ShaderMaterial({
   ...add, side: THREE.DoubleSide, uniforms: U,
   vertexShader: COMMON + `attribute float n;attribute vec3 col;varying vec2 u;varying vec3 vC;varying float vL,vB,vH;
-  void main(){u=position.xy;vec4 s=st(n),p=pl(n);float r=1.9+p.z*.2;vC=col;vB=p.w;
+  void main(){u=position.xy;vec4 s=st(n),p=pl(n);float r=(1.9+p.z*.2)*(1.+step(100.5,n)*1.6);vC=col;vB=p.w;
    vL=grown(n)*(1.-smoothstep(.3,1.3,(uT-s.y)/DIS))*(1.+s.z*1.4+2.5*exp(-max(uT-s.w,0.)*1.2)*step(s.w,uT)+uFin);
    vH=smoothstep(.6,1.6,(uT-s.y)/DIS)*(1.-.5*uFin);
+   float gh=ghost(s);if(gh>0.){vC=mix(vC,taker(n),gh);vL+=gh*1.3;}
    vec4 q=viewMatrix*vec4(p.x+u.x*r,.01,p.y+u.y*r,1.);vL*=exp(q.z*.03);gl_Position=projectionMatrix*q;}`,
   fragmentShader: COMMON + `varying vec2 u;varying vec3 vC;varying float vL,vB,vH;
   void main(){float d=length(u);float f=max(1.-d,0.);float e=vL*(.13*f*f*f+.35*exp(-d*d*180.));
@@ -230,8 +240,8 @@ put(perN, new THREE.ShaderMaterial({
 
 /* ---------- the thread that keeps the numbers in order ---------- */
 {
-  const v = [], ix = [], M = 2600;
-  for (let i = 0; i <= M; i++) { const n = 1 + (N - 1) * i / M, q = Math.sqrt(n), a = 2 * Math.PI * q; for (const e of [-1, 1]) v.push((C * q + e * .035) * Math.cos(a), n, (C * q + e * .035) * Math.sin(a)); }
+  const v = [], ix = [], M = 3100;
+  for (let i = 0; i <= M; i++) { const n = 1 + (OUT - 1) * i / M, q = Math.sqrt(n), a = 2 * Math.PI * q; for (const e of [-1, 1]) v.push((C * q + e * .035) * Math.cos(a), n, (C * q + e * .035) * Math.sin(a)); }
   for (let i = 0; i < M; i++) ix.push(2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 1, 2 * i + 3, 2 * i + 2);
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setIndex(ix);
   put(g, new THREE.ShaderMaterial({
@@ -289,12 +299,13 @@ put(perN, new THREE.ShaderMaterial({
 }
 
 /* ---------- numerals, and the seed of light that is 1 ---------- */
-const atlas = document.createElement('canvas'); atlas.width = atlas.height = 2048;
+const atlas = document.createElement('canvas'); atlas.width = 2000; atlas.height = 2200;
 const atlasTex = new THREE.CanvasTexture(atlas); atlasTex.anisotropy = 4;
 const drawAtlas = () => {
-  const x = atlas.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, 2048, 2048); x.fillStyle = '#fff';
+  const x = atlas.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, 2000, 2200); x.fillStyle = '#fff';
   x.font = '400 96px Marcellus, Georgia, serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
-  for (let n = 1; n <= N; n++) x.fillText(n, ((n - 1) % 10 + .5) * 204.8, (Math.floor((n - 1) / 10) + .5) * 204.8);
+  for (let n = 1; n <= N; n++) x.fillText(n, ((n - 1) % 10 + .5) * 200, (Math.floor((n - 1) / 10) + .5) * 200);
+  x.fillText(OUT, 100, 2100);
   atlasTex.needsUpdate = true;
 };
 drawAtlas();
@@ -305,9 +316,10 @@ put(perN, new THREE.ShaderMaterial({
   void main(){vec4 s=st(n),p=pl(n);float hh=p.z*(1.+uFin*step(1.5,n)*(1.1+.5*h1(n)));
    vec4 q=viewMatrix*vec4(p.x,hh*grown(n)+.42+.03*p.z,p.y,1.);float d=-q.z;
    float big=max(.42,d*.036)*(1.+.25*s.z);q.xy+=position.xy*big;gl_Position=projectionMatrix*q;
-   float e=.5*smoothstep(15.,5.,d)*smoothstep(1.2,2.6,d);e=max(e,max(s.z,p.w*.75));e*=smoothstep(2.,3.4,uT-s.x)*(1.-smoothstep(0.,.5,(uT-s.y)/DIS))*(1.-uFin*step(n,1.5)*.0);
-   vC=mix(col,vec3(1.),.6)*e*1.05;vec2 c=vec2(mod(n-1.,10.),floor((n-1.)/10.));vec2 k=position.xy*.5+.5;
-   u=vec2((c.x+k.x)/10.,1.-(c.y+1.-k.y)/10.);}`,
+   float e=.5*smoothstep(15.,5.,d)*smoothstep(1.2,2.6,d);e=max(e,max(s.z,p.w*.75));e*=smoothstep(2.,3.4,uT-s.x)*(1.-smoothstep(0.,.5,(uT-s.y)/DIS));
+   float gh=ghost(s);e=max(e,gh);
+   vC=mix(gh>0.?taker(n):col,vec3(1.),.6)*e*1.05;float id=min(n-1.,100.);vec2 c=vec2(mod(id,10.),floor(id/10.));vec2 k=position.xy*.5+.5;
+   u=vec2((c.x+k.x)/10.,1.-(c.y+1.-k.y)/11.);}`,
   fragmentShader: `uniform sampler2D uA;varying vec2 u;varying vec3 vC;void main(){gl_FragColor=vec4(vC*texture2D(uA,u).r,1.);}`,
 }), 7);
 {
@@ -384,31 +396,47 @@ const sing = on => {
 };
 
 /* ---------- the sieve ---------- */
+let cleared = false, proved = FAR, line = FAR, hush = FAR, lost = 0;
 let now = 0, rip = 0, quiet = 0, finAt = FAR, call = 0, struck = new Set();
+const took = [];
 const standing = n => G(n, 1) >= FAR;
 const born = n => now - G(n, 0) > 2;
 const begin = first => {
-  struck = new Set(); finAt = FAR; quiet = now + (first ? 8.5 : 7);
+  struck = new Set(); finAt = proved = line = FAR; cleared = false;
+  for (let n = N + 1; n <= OUT; n++) { S(n, 0, FAR); S(n, 2, 0); } quiet = now + (first ? 8.5 : 7);
   for (let n = 1; n <= N; n++) {
     const at = now + (n === 1 ? .3 : 1 + Math.sqrt(n - 1) * .62);
     if (first || !standing(n)) { S(n, 0, first ? at : at); S(n, 1, FAR); }
   }
 };
 const ripple = (n, amp) => { const i = rip++ % R; U.uRip.value[i].set(PX[n], PZ[n], now, amp); U.uRipC.value[i].copy(mix(n)); };
+const words = document.getElementById('say');
+const tell = (t, secs = 0) => { if (t) words.textContent = t; words.classList.toggle('gone', !t); hush = t ? now + secs : -1; };
+// once nothing is left to fall, a prime's ripple wakes its multiples instead, in the colours of those who took them
+const wakeFallen = p => {
+  for (let m = 2 * p; m <= N; m += p) if (!standing(m)) { const d = Math.hypot(PX[m] - PX[p], PZ[m] - PZ[p]) / WAVE; S(m, 3, now + d); if (ac) tone(110 * took[m], ac.currentTime + d, .05, 4, m, .05); }
+};
+const prove = () => {
+  const d = Math.hypot(PX[OUT] - PX[11], PZ[OUT] - PZ[11]) / WAVE + .6; proved = now + d;
+  for (let n = N + 1; n <= OUT; n++) S(n, 0, now + d - (OUT - n) * .09);
+  S(OUT, 3, now + d); S(OUT, 2, .9); line = now + d + 4.5; finAt = now + d + 14;
+  if (ac) [[605, .1, 7], [606.5, .07, 7], [1210, .04, 5], [6655, .012, 4]].forEach(([f, v, l]) => tone(f, ac.currentTime + d, v, l, OUT, .2));
+};
 const strike = n => {
   if (!standing(n) || !born(n)) return;
-  wake(); document.getElementById('say').classList.add('gone');
-  S(n, 3, now); bell(n); ripple(n, 1);
-  if (n === 1) { if (finAt < FAR || struck.size) { sing(false); begin(false); } return; }
+  wake(); if (hush === FAR || now < hush) tell('');
+  S(n, 3, now); bell(n); ripple(n, cleared && n === 11 ? 2.4 : 1);
+  if (n === 1) { if (struck.size) { sing(false); begin(false); } return; }
   struck.add(n); let last = 0, any = false;
   for (let m = 2 * n; m <= N; m += n) if (standing(m)) {
-    const d = Math.hypot(PX[m] - PX[n], PZ[m] - PZ[n]) / WAVE; S(m, 1, now + d); S(m, 3, now + d); fall(m, d); last = Math.max(last, d); any = true;
+    const d = Math.hypot(PX[m] - PX[n], PZ[m] - PZ[n]) / WAVE; S(m, 1, now + d); S(m, 3, now + d); took[m] = n; const c = mix(n); state.set([c.r, c.g, c.b, 1], (256 + m) * 4); fall(m, d); last = Math.max(last, d); any = true;
   }
   if (any) quiet = now + last + 3.5;
+  if (cleared && proved === FAR) { wakeFallen(n); if (n === 11) prove(); return; }
   let left = 0; for (let m = 2; m <= N; m++) if (F[m].length > 1 && standing(m)) left++;
-  if (!left && finAt === FAR) { finAt = now + last + 2.4; }
+  if (!left && !cleared) { cleared = true; quiet = now + last + 5; }
 };
-const next = () => { if (finAt < FAR) return now > finAt + 14 ? 1 : 0; if (now < quiet) return 0; for (let n = 2; n <= N; n++) if (standing(n) && !struck.has(n)) return n; return 0; };
+const next = () => { if (finAt < FAR) return now > finAt + 14 ? 1 : 0; if (now < quiet) return 0; if (cleared) return proved === FAR ? 11 : 0; for (let n = 2; n <= N; n++) if (standing(n) && !struck.has(n)) return n; return 0; };
 
 /* ---------- looking and touching ---------- */
 const v0 = new THREE.Vector3(), v1 = new THREE.Vector3();
@@ -451,6 +479,12 @@ const step = dt => {
   const f = U.uFin.value, want = now > finAt ? 1 : 0; U.uFin.value += (want - f) * (1 - Math.exp(-dt * (want ? .45 : 1.4)));
   over = down && down.far > 7 ? 0 : mx < 0 ? 0 : pick(mx, my, 26);
   call = next();
+  if (hush > 0 && hush < FAR && now > hush) tell('');
+  if (now > line) { line = FAR; tell('Well, well. Who got there first?', 7); }
+  // never leave the visitor hunting for a light that is out of sight
+  const dx = PX[call] - eye.x, dz = PZ[call] - eye.z, ahead = call ? (dx * Math.sin(yaw) + dz * Math.cos(yaw)) / Math.hypot(dx, dz) : 1;
+  lost = call && ahead < Math.cos(Math.atan(Math.tan(cam.fov * Math.PI / 360) * cam.aspect) * .92) ? lost + dt : 0;
+  if (lost > 3) { lost = -9; tell('Something is calling, ' + (ahead < -.5 ? 'behind you.' : dz * Math.sin(yaw) - dx * Math.cos(yaw) > 0 ? 'to your right.' : 'to your left.'), 5); }
   for (let n = 1; n <= N; n++) {
     const g = G(n, 2); S(n, 2, g + ((n === over ? 1 : 0) - g) * (1 - Math.exp(-dt * 8)));
     const o = (128 + n) * 4 + 3; state[o] += ((n === call ? 1 : 0) - state[o]) * (1 - Math.exp(-dt * 1.6));
