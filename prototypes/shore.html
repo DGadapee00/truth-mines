@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<!-- THROWAWAY SPIKE, put together by shore.py. One dark shore, two lights on the water: the sieve of light and the lighthouses.
+<!-- THROWAWAY SPIKE, put together by shore.py. One dark shore, and lights on the water that wake one after another, each a place of its own.
      Touch one and it comes to you: the place opens out of its own light, and you never move. Under the water lie the real roots
      from data/graph.json: at your feet the axioms and definitions, and out at each light the idea they hold up. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <title>The shore</title>
-<meta name="description" content="One dark shore, and two lights on the water. Touch one, and it comes to you.">
+<meta name="description" content="One dark shore, and a light on the water. Touch one, and it comes to you.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/cormorant-garamond@5.2.5/300.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/marcellus@5.3.1/400.css">
@@ -26,12 +26,17 @@ body.mouse #wisp{opacity:.85}
 .draft::after{content:'draft';display:block;color:#a8955c;font:600 11px/1.5 ui-monospace,Menlo,monospace;letter-spacing:.08em;text-transform:uppercase}
 button{all:unset;box-sizing:border-box;cursor:pointer;color:inherit;-webkit-tap-highlight-color:transparent}
 button:focus-visible{outline:1px solid #ffd99a;outline-offset:6px;border-radius:6px}
-.place{position:fixed;left:0;top:0;width:min(40vw,300px);text-align:center;opacity:0;text-shadow:0 0 14px #02040d,0 0 5px #02040d;font-size:clamp(17px,1.5vw,21px);line-height:1.25}
+.place{position:fixed;left:0;top:0;width:clamp(98px,11vw,190px);text-align:center;opacity:0;text-shadow:0 0 14px #02040d,0 0 5px #02040d;font-size:clamp(14.5px,1.15vw,19px);line-height:1.22}
 .place b{display:block;font:400 1.12em/1.3 Marcellus,Georgia,serif;color:#fff3dc;margin-bottom:.25em}
-.place i{font-style:normal;color:#c9d6f6;font-variant-numeric:lining-nums}
+.place i{display:block;font-style:normal;opacity:0;transition:opacity .7s;font-size:1.06em;color:#c9d6f6;font-variant-numeric:lining-nums}
+.place.on i,.place:focus-visible i{opacity:1}.place sup{font-size:.7em;line-height:0}
 iframe{position:fixed;inset:0;width:100%;height:100%;border:0;background:#02040d;opacity:0}
 #burst{position:fixed;inset:0;pointer-events:none;mix-blend-mode:screen;display:none}
 #home{position:fixed;left:14px;top:14px;min-height:44px;padding:8px 16px 8px 12px;display:flex;align-items:center;gap:10px;font-size:18px;opacity:0;transition:opacity 1.5s;pointer-events:none;text-shadow:0 0 12px #02040d,0 0 5px #02040d}
+#guess{position:fixed;left:50%;bottom:max(21%,130px);transform:translateX(-50%);display:flex;gap:clamp(14px,4vw,60px);opacity:0;transition:opacity 1.2s;pointer-events:none}
+#guess.on{opacity:1;pointer-events:auto}#guess button{white-space:nowrap;min-height:48px;padding:10px 26px;border-radius:40px;text-align:center;font:400 clamp(17px,1.6vw,22px)/1.2 Marcellus,Georgia,serif;color:#fff3dc;background:radial-gradient(closest-side,#ffc56b2e,#ffc56b00);text-shadow:0 0 14px #02040d,0 0 5px #02040d;transition:text-shadow .4s}
+#guess button:hover{text-shadow:0 0 18px #ffc56b,0 0 5px #02040d}
+#over{position:fixed;right:18px;top:14px;min-height:44px;padding:8px;display:flex;align-items:center;font-size:16px;opacity:0;pointer-events:none;transition:opacity 1.5s}#over.on{opacity:.45;pointer-events:auto}#over.on:hover,#over:focus-visible{opacity:1}
 #home.on{opacity:.8;pointer-events:auto}#home.on:hover{opacity:1}
 #home::before{content:'';width:9px;height:9px;border-radius:50%;background:#fff3dc;box-shadow:0 0 12px 3px #ffc56b99}
 </style>
@@ -39,8 +44,16 @@ iframe{position:fixed;inset:0;width:100%;height:100%;border:0;background:#02040d
 <body>
 <canvas id="c" aria-hidden="true"></canvas>
 <div id="wisp"></div>
+<button class="place" id="bridges"><b>The seven bridges</b><i>Can you cross all seven, each only once?</i></button>
 <button class="place" id="sieve"><b>The sieve of light</b><i>Strike out every multiple. What is left?</i></button>
+<button class="place" id="sky"><b>The unlisted sky</b><i>An endless list of skies. Is every sky on it?</i></button>
 <button class="place" id="lights"><b>The lighthouses</b><i>What is 1 + 1/4 + 1/9 + … added up forever?</i></button>
+<button class="place" id="turn"><b>The turning light</b><i>Why is e<sup>iπ</sup> equal to −1?</i></button>
+<button class="place" id="still"><b>The still point</b><i>Does every equation have an answer?</i></button>
+<button class="place" id="stars"><b>The six stars</b><i>Can they be joined without a pattern?</i></button>
+<button class="place" id="ring"><b>The ring of primes</b><i>Which primes can a circle catch?</i></button>
+<div id="guess"><button></button><button></button></div>
+<button id="over" tabindex="-1">Begin again</button>
 <div id="say" class="draft gone" aria-live="polite"></div>
 <div id="burst"></div>
 <button id="home" tabindex="-1">Back to the shore</button>
@@ -54,26 +67,27 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 const ROOTS = /*ROOTS*/null;
 const PLACES = /*PLACES*/null;
 
-/* ---------- you stand on the bank, looking out (+z); left is +x. The sieve is on the left, the lighthouses on the right ---------- */
+/* ---------- you stand on the bank, looking out (+z); left is +x. The six places stand on an arc round you ---------- */
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const phone = matchMedia('(pointer: coarse)').matches;
-const OUT = 24, SIDE = 9.5, EYE = 2.5;   // metres
+const OUT = 24, EYE = 2.5, N = 8;   // metres
+const HUES = [[.28, .92, .78], [.36, .60, 1], [.70, .52, 1], [1, .72, .36], [1, .47, .52], [.80, .92, 1], [.80, .96, .42], [1, .60, .88]], SLOT = [3, 2, 0, 5, 6, 7, 4, 1], turnTo = i => 1 - 2 * SLOT[i] / 7, all = v => Array(N).fill(v);
 let seed = 11;
 const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
 const U = {
-  uT: { value: 0 }, uFin: { value: .35 }, uCalm: { value: calm ? 0 : 1 }, uRes: { value: new THREE.Vector2(1, 1) }, uX: { value: 1 },
-  uLit: { value: new THREE.Vector2(0, 0) },     // how far each place has been finished: its roots burn
-  uOver: { value: new THREE.Vector2(0, 0) },    // looked at
-  uCome: { value: new THREE.Vector2(0, 0) },    // coming to you
+  uT: { value: 0 }, uFin: { value: .35 }, uCalm: { value: calm ? 0 : 1 }, uRes: { value: new THREE.Vector2(1, 1) }, uX: { value: 1 }, uRise: { value: 0 },
+  uAt: { value: Array.from({ length: N }, () => new THREE.Vector3()) }, uCol: { value: HUES.map(h => new THREE.Vector3(...h)) },
+  uLit: { value: all(0) },     // how far each place has been finished: its roots burn
+  uOver: { value: all(0) },    // looked at
+  uCome: { value: all(0) },    // coming to you
+  uPow: { value: all(0) }, uRoot: { value: all(0) },   // how bright each place is, and its roots
 };
 const COMMON = /* glsl */`
 precision highp float;
-uniform float uT,uFin,uCalm,uX; uniform vec2 uRes,uLit,uOver,uCome;
-const vec3 COL0=vec3(.36,.60,1.),COL1=vec3(1.,.72,.36);
+uniform float uT,uFin,uCalm,uX,uRise,uLit[8],uOver[8],uCome[8],uPow[8],uRoot[8]; uniform vec2 uRes; uniform vec3 uAt[8],uCol[8];
 float h1(float x){return fract(sin(x*127.1)*43758.5453);}
-vec3 placeAt(float s){return vec3((s<.5?1.:-1.)*${SIDE.toFixed(2)}*uX,0.,${OUT.toFixed(2)});}
-float power(float s){float me=s<.5?uCome.x:uCome.y,other=s<.5?uCome.y:uCome.x;float lit=s<.5?uLit.x:uLit.y,ov=s<.5?uOver.x:uOver.y;
- return (.42+.07*(1.-lit)*sin(uT*1.6+s*2.4)*uCalm+.16*lit+.2*ov+1.5*me)*(1.-.94*other)*smoothstep(1.+s*.7,4.+s*.7,uT);}
+// a spot in a place's own ground: across, up, and away from you
+vec3 local(int i,vec3 p){vec3 o=uAt[i];vec2 f=normalize(o.xz);return o+vec3(p.x*f.y+p.z*f.x,p.y,-p.x*f.x+p.z*f.y);}
 // metres out from the bank
 float shore(vec2 p){return p.y-(5.2+.45*sin(p.x*.38)+.22*sin(p.x*.93+1.3)+.012*p.x*p.x);}
 `;
@@ -119,16 +133,16 @@ put(new THREE.CircleGeometry(4000, 96).rotateX(-Math.PI / 2), new THREE.ShaderMa
    float sd=shore(q);float px=max(dist*2./uRes.y/max(-v.y,.02)*.5,.004);
    vec2 g=vec2(ns(vec3(q*1.1,T*.22))-.5,ns(vec3(q*1.1+31.,T*.22))-.5)*.05+vec2(ns(vec3(q*4.,T*.5))-.5,ns(vec3(q*4.+9.,T*.5))-.5)*.022;
    // a ring of light runs in from the place you called
-   vec3 run=vec3(0.);for(int s=0;s<2;s++){float c=s==0?uCome.x:uCome.y;vec2 o=q-placeAt(float(s)).xz;float d=length(o);float x=d-c*34.;float r=exp(-x*x*.35)*step(.001,c)*(1.-smoothstep(.75,1.,c));g+=normalize(o+1e-4)*r*.05*sin(x*3.);run+=(s==0?COL0:COL1)*r;}
+   vec3 run=vec3(0.);for(int s=0;s<8;s++){float c=uCome[s];if(c<.001)continue;vec2 o=q-uAt[s].xz;float d=length(o);float x=d-c*34.;float r=exp(-x*x*.35)*(1.-smoothstep(.75,1.,c));g+=normalize(o+1e-4)*r*.05*sin(x*3.);run+=uCol[s]*r;}
    g*=exp(-dist*.02);
    vec3 n=normalize(vec3(g.x,1.,g.y));vec3 r=reflect(v,n);r.y=abs(r.y);float fr=.2+.8*pow(1.-max(dot(-v,n),0.),3.);
    vec3 far=sky(normalize(vec3(v.x,.001,v.z)));
    vec3 water=vec3(.0015,.004,.012)+sky(normalize(r))*fr*.95;
    vec3 land=vec3(.0014,.0045,.012)*(.4+1.2*ns(vec3(q*.35,1.)))+vec3(.002,.008,.018)*pow(ns(vec3(q*2.3,T*.1)),2.);
-   vec3 lit=vec3(0.);for(int s=0;s<2;s++){vec2 o=q-placeAt(float(s)).xz;lit+=(s==0?COL0:COL1)*power(float(s))/(1.+dot(o,o)*.09);
-    // the long path of light each one lays towards you
-    vec2 e=placeAt(float(s)).xz-cameraPosition.xz;float al=length(e);vec2 dir=e/al;vec2 z=q-cameraPosition.xz;float side=dot(z,vec2(-dir.y,dir.x)),al2=dot(z,dir);
-    float glit=pow(ns(vec3(q.x*5.,q.y*1.7,T*.9)),3.);lit+=(s==0?COL0:COL1)*power(float(s))*exp(-side*side/(.25+al2*.04))*smoothstep(1.,al,al2)*smoothstep(al+2.,al,al2)*glit*9.;}
+   float glit=pow(ns(vec3(q.x*5.,q.y*1.7,T*.9)),3.);
+   vec3 lit=vec3(0.);for(int s=0;s<8;s++){vec2 o=q-uAt[s].xz;vec3 k=uCol[s]*uPow[s];lit+=k/(1.+dot(o,o)*.16);
+    vec2 e=uAt[s].xz-cameraPosition.xz;float al=length(e);vec2 dir=e/al;vec2 z=q-cameraPosition.xz;float side=dot(z,vec2(-dir.y,dir.x)),al2=dot(z,dir);
+    lit+=k*exp(-side*side/(.12+al2*.025))*smoothstep(1.,al,al2)*smoothstep(al+2.,al,al2)*glit*8.;}
    float in0=smoothstep(-px,px,sd);
    vec3 c=mix(land,water+lit*.05+run*.10,in0);
    c=mix(c,far,1.-exp(-dist*dist*.00006));
@@ -146,62 +160,93 @@ void ribbon(vec3 A,vec3 B,float t,float side,float wide,out vec4 pos,out float t
  float want=wide*projectionMatrix[1][1]/pos.w;float w=max(want,1.9/uRes.y);thin=min(want/w,1.);pos.xy+=vec2(-d.y,d.x)/asp*side*w*pos.w;}
 `;
 
-/* ---------- the roots: every idea either light rests on, from the axioms at your feet out to the two of them ---------- */
-const spotOf = ([x, r]) => [x * (SIDE + 2.2 * Math.sin(Math.PI * r)), 6.4 * (OUT / 6.4) ** r]; // even steps to the eye, not to the ruler
+/* ---------- the roots: every idea the six rest on, from the axioms at your feet out to the lights ---------- */
+const spotOf = ([x, r]) => [x, 6.4 * (OUT / 6.4) ** r]; // how far round, and how far out: even steps to the eye, not to the ruler
 {
   const g = strip(12), a = [], b = [];
-  for (const [i, j] of ROOTS.edges) { const A = ROOTS.nodes[i], B = ROOTS.nodes[j]; a.push(...spotOf(A), ...spotOf(B)); b.push(A[1], B[1], B[2], B[3]); }
+  for (const [i, j] of ROOTS.edges) { const A = ROOTS.nodes[i], B = ROOTS.nodes[j]; a.push(...spotOf(A), ...spotOf(B)); b.push(A[1], B[1], B[2], ROOTS.tips.includes(j) || ROOTS.tips.includes(i) ? 1 : 0); }
   inst(g, 'a', a, 4); inst(g, 'b', b, 4); g.instanceCount = ROOTS.edges.length;
   const VIEW = /* glsl */`
-   vec3 deep(vec2 p){float T=uT*uCalm;return vec3(p.x*uX+.06*sin(p.y*2.1+T*.8)*(1.+p.y*.03),0.,p.y+.05*sin(p.x*2.7-T*.7));}
-   vec3 glow(float r,vec2 own){float T=uT*uCalm;vec2 want=own*(.030+.15*uLit+.13*uOver);want*=vec2(1.-uCome.y,1.-uCome.x)*(1.+uCome);
+   vec3 deep(vec2 g){float T=uT*uCalm;float an=g.x*uX;vec2 p=g.y*vec2(sin(an),cos(an));vec3 w=vec3(p.x+.06*sin(p.y*2.1+T*.8)*(1.+p.y*.03),0.,p.y+.05*sin(p.x*2.7-T*.7));
+    float r=log(max(g.y,6.4)/6.4)/log(24./6.4),k=smoothstep(r*.5,r*.5+.5,uRise);if(k<=0.)return w;      // at the very end: out of the water, and up
+    float el=mix(.66,.07,r),az=g.x*1.25+.02*sin(T*.13+r*9.);vec3 up=vec3(0.,2.5,0.)+44.*vec3(cos(el)*sin(az),sin(el),cos(el)*cos(az));vec3 m=mix(w,up,k);m.y+=5.*sin(3.1416*k);return m;}
+   vec3 glow(float r,float own){float T=uT*uCalm;vec3 c=vec3(0.);float most=0.,k=0.;for(int s=0;s<8;s++){float me=mod(floor(own/exp2(float(s))+.001),2.);c+=uCol[s]*uRoot[s]*me;most=max(most,uRoot[s]*me);k+=me;}
     float wave=pow(.5+.5*sin(r*9.-T*.9),9.);float hot=.5+3.2*wave;      // light climbing from your feet to the places
-    vec3 c=COL0*want.x+COL1*want.y;if(own.x*own.y>.5)c=mix(c,vec3(.95,.93,1.)*max(want.x,want.y),.55);return c*hot*smoothstep(2.+r*4.,5.+r*4.,uT);}
+    c*=most/max(max(c.r,max(c.g,c.b)),1e-4);c=mix(c,vec3(.95,.93,1.)*most,smoothstep(3.,8.,k)*.3);return c*hot*smoothstep(2.+r*4.,5.+r*4.,uT);}
   `;
   put(g, new THREE.ShaderMaterial({
     ...add, uniforms: U, side: THREE.DoubleSide,
     vertexShader: COMMON + LINE + VIEW + `attribute vec4 a,b;varying vec3 vC;varying float vE;
-    vec2 bend(float t){vec2 d=a.zw-a.xy;float k=h1(a.x*3.1+a.w)-.5;vec2 p=mix(a.xy,a.zw,vec2(t*t*(3.-2.*t),t));return p+vec2(-d.y,d.x)*.10*k*sin(3.1416*t);}
-    void main(){float t=position.x;float th;ribbon(deep(bend(t)),deep(bend(t+.02)),0.,position.y,.013,gl_Position,th);vE=position.y;vC=glow(mix(b.x,b.y,t),b.zw)*th*.34;}`,
+    vec2 bend(float t){vec2 d=a.zw-a.xy;float k=h1(a.x*3.1+a.w)-.5;vec2 p=mix(a.xy,a.zw,vec2(t*t*(3.-2.*t),t));return p+vec2(.10*k*sin(3.1416*t),0.);}
+    void main(){float t=position.x;float th;ribbon(deep(bend(t)),deep(bend(t+.02)),0.,position.y,.013+.012*b.w,gl_Position,th);vE=position.y;vC=glow(mix(b.x,b.y,t),b.z)*th*(.34+.75*b.w);}`,
     fragmentShader: `varying vec3 vC;varying float vE;void main(){gl_FragColor=vec4(vC*max(1.-vE*vE,0.),1.);}`,
   }), 2);
-  const q = quad(), n = []; for (const v of ROOTS.nodes) n.push(...spotOf(v), v[1], v[2] + 2 * v[3]); inst(q, 'n', n, 4); q.instanceCount = ROOTS.nodes.length;
+  const q = quad(), n = []; for (const v of ROOTS.nodes) n.push(...spotOf(v), v[1], v[2]); inst(q, 'n', n, 4); q.instanceCount = ROOTS.nodes.length;
   put(q, new THREE.ShaderMaterial({
     ...add, uniforms: U, side: THREE.DoubleSide,
     vertexShader: COMMON + VIEW + `attribute vec4 n;varying vec2 u;varying vec3 vC;void main(){u=position.xy;vec4 p=viewMatrix*vec4(deep(n.xy),1.);float d=-p.z;float s=max(.12,d*7./uRes.y);p.xy+=u*s;gl_Position=projectionMatrix*p;
-     vec2 own=vec2(mod(n.w,2.),floor(n.w/2.));vC=glow(n.z,own)*1.1*min(1.,.12/s+.3);}`,
+     vC=glow(n.z,n.w)*1.1*min(1.,.12/s+.3);}`,
     fragmentShader: `varying vec2 u;varying vec3 vC;void main(){float r=dot(u,u);gl_FragColor=vec4(vC*max(exp(-r*22.)*1.5+exp(-r*4.)*.12-.004,0.),1.);}`,
   }), 3);
 }
 
-/* ---------- the two places, far off: pillars of light for 1 to 100, and a row of woven lighthouses ---------- */
+/* ---------- the six places, far off: each a small likeness of itself ---------- */
 const prime = n => { if (n < 2) return false; for (let p = 2; p * p <= n; p++) if (n % p === 0) return false; return true; };
 {
-  const g = strip(16), a = [], b = [];
-  for (let n = 1; n <= 100; n++) { const t = n * 2.399963, r = .42 * Math.sqrt(n); a.push(r * Math.cos(t), r * Math.sin(t) * .9, 1.5 + 2.6 * rnd(), prime(n) ? 1 : 0); b.push(0, rnd(), n / 100, 0); }
-  const T = 14; for (let j = 0; j < 9; j++) for (let k = 0; k < T; k++) { a.push(3.4 - j * 1.25, -2.2 + j * j * .25 + j * .6, k / T, k % 2 ? 1 : -1); b.push(1, rnd(), j / 8, 0); }
-  const m = [], A = [], B = []; for (const s of [-1, 1]) for (let i = 0; i < a.length / 4; i++) { A.push(...a.slice(4 * i, 4 * i + 4)); B.push(b[4 * i], b[4 * i + 1], b[4 * i + 2], s); }
+  const g = strip(16), a = [], b = [], l = [], add6 = (kind, A, B) => { a.push(...A); b.push(kind, ...B); };
+  // the seven bridges: from land, to land
+  const LAND = [[-.55, 0], [-1.5, 3.4], [-1.6, -2.6], [1.75, .3]];
+  [[0, 1, 1], [0, 1, -1], [0, 2, 1], [0, 2, -1], [0, 3, 0], [1, 3, 0], [2, 3, 0]].forEach(([i, j, s]) => { for (let k = 0; k < 4; k++) add6(0, [...LAND[i], ...LAND[j]], [s, k]); });
+  LAND.forEach(([x, z]) => l.push(x, .32, z, 0));
+  // the sieve: a pillar for each number
+  for (let n = 1; n <= 100; n++) { const t = n * 2.399963, r = .2 * Math.sqrt(n); add6(1, [r * Math.cos(t), r * Math.sin(t) * 1.4, 1.2 + 2.2 * rnd(), prime(n) ? 1 : 0], [rnd(), 0]); }
+  // the sky: eight skies of eight lights, each lit or dark; brightest down the diagonal
+  for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) if (i === j || rnd() < .5) l.push((j - 3.5) * .46, 3.5 - i * .4, (rnd() - .5) * .4, i === j ? 2.2 : 2);
+  for (let k = 0; k < 3; k++) add6(2, [-1.75, 3.62, 1.75, .6], [k, 0]);
+  // the lighthouses
+  for (let j = 0; j < 6; j++) { for (let k = 0; k < 10; k++) add6(3, [1.75 - j * .7, -1.2 + j * .55, k / 10, k % 2 ? 1 : -1], [rnd(), j / 5]); l.push(1.75 - j * .7, 2.76, -1.2 + j * .55, 3); }
+  // the turning light: a woven turn, and the spark at the far side
+  for (let k = 0; k < 4; k++) for (let h = 0; h < 5; h++) add6(4, [h / 5, (h + 1) / 5, k, 0], [rnd(), 0]); l.push(1.45, 1.9, 0, 4, 0, 1.9, 0, 4.2);
+  // the still point: a curve three times round a star
+  for (let k = 0; k < 2; k++) for (let h = 0; h < 14; h++) add6(5, [h / 14, (h + 1) / 14, k, 0], [rnd(), 0]); l.push(0, 1.95, 0, 5);
+  // the six stars, and the ring that catches lights
+  const HEX = Array.from({ length: 6 }, (_, i) => [1.4 * Math.sin(i / 6 * 6.2832), 1.95 + 1.4 * Math.cos(i / 6 * 6.2832)]); HEX.forEach(([x, y]) => l.push(x, y, 0, 6));
+  for (let i = 0; i < 6; i++) for (let j = i + 1; j < 6; j++) add6(6, [...HEX[i], ...HEX[j]], [(i * 3 + j * 5) % 2, i + j]);
+  for (let x = -3; x <= 3; x++) for (let y = -3; y <= 3; y++) if (x * x + y * y < 14) l.push(x * .47, 1.95 + y * .47, 0, x * x + y * y === 5 || (!x && !y) ? 7.2 : 7);
+  for (let k = 0; k < 2; k++) for (let h = 0; h < 6; h++) add6(7, [h / 6, (h + 1) / 6, k, 0], [rnd(), 0]);
+  const A = [], B = []; for (const s of [0, 10]) for (let i = 0; i < a.length / 4; i++) { A.push(...a.slice(4 * i, 4 * i + 4)); const [k, p, r] = b.slice(3 * i, 3 * i + 3); B.push(k, p, r, s); }
   inst(g, 'a', A, 4); inst(g, 'b', B, 4); g.instanceCount = A.length / 4;
   put(g, new THREE.ShaderMaterial({
     ...add, uniforms: U, side: THREE.DoubleSide,
     vertexShader: COMMON + LINE + `attribute vec4 a,b;varying vec3 vC;varying float vE;
-     vec3 at(float t){float T=uT*uCalm;vec3 o=placeAt(b.x);vec3 p;float k=mix(uX,1.,.45);
-      if(b.x<.5)p=o+vec3(a.x*k+.12*sin(t*5.+T*.7+b.y*9.)*t,t*a.z,a.y);
-      else{float r=mix(.42,.15,pow(smoothstep(0.,.76,t),.75))+.1*exp(-pow((t-.785)*26.,2.));r=mix(r,.18*sqrt(max(1.-pow((t-.9)/.1,2.),0.)),smoothstep(.8,.84,t));float h=6.2832*a.z+a.w*t*5.2+T*.1*a.w;p=o+vec3(a.x*k+r*cos(h),t*3.4,a.y+r*sin(h));}
-      if(b.w<0.){p.x+=.10*sin(p.y*5.+T*1.4+p.z)*min(p.y,1.);p.y=-p.y;}return p;}
-     void main(){float t=position.x;float th;ribbon(at(t),at(min(t+.02,1.)),0.,position.y,b.x<.5?.035:.02,gl_Position,th);vE=position.y;float T=uT*uCalm;
-      vec3 hue=b.x<.5?mix(COL0,a.w>.5?vec3(.75,.62,1.):vec3(.12,.55,1.),b.y*.8):mix(COL1,vec3(1.,.5,.55),b.z*.7);
-      float stay=b.x<.5?mix(1.,mix(.05,1.9,a.w),uLit.x):1.;   // once you have sieved it, only the primes still burn
-      float e=b.x<.5?(.35+.8*(1.-t)+.8*pow(.5+.5*sin(t*9.-T*1.6+b.y*40.),6.))*smoothstep(1.,.7,t):.5+.9*exp(-t*12.)+.9*smoothstep(.76,.82,t)+.6*pow(.5+.5*sin(t*8.-T*1.4+b.y*50.),10.);
-      vC=mix(hue,vec3(1.),.06)*e*stay*power(b.x)*th*.8*(b.w<0.?.32*exp(-t*1.6):1.);}`,
+     vec3 at(float t){float T=uT*uCalm;vec3 p;float k=b.x;
+      if(k<.5){vec2 d=normalize(a.zw-a.xy);float f=t*9.+b.z*1.571+T*.35;vec2 q=mix(a.xy,a.zw,t)+vec2(d.y,-d.x)*(b.y*.42*sin(3.1416*t)+.06*cos(f));p=vec3(q.x,.16+(.55+.28*length(a.zw-a.xy))*sin(3.1416*t)+.06*sin(f),q.y);}
+      else if(k<1.5)p=vec3(a.x+.10*sin(t*5.+T*.7+b.y*9.)*t,t*a.z,a.y);
+      else if(k<2.5)p=vec3(mix(a.x,a.z,t),mix(a.y,a.w,t)+.05*sin(t*16.+b.y*2.1+T),.05*cos(t*16.+b.y*2.1+T));
+      else if(k<3.5){float r=mix(.27,.10,pow(smoothstep(0.,.76,t),.75))+.06*exp(-pow((t-.785)*26.,2.));r=mix(r,.12*sqrt(max(1.-pow((t-.9)/.1,2.),0.)),smoothstep(.8,.84,t));float h=6.2832*a.z+a.w*t*5.2+T*.1*a.w;p=vec3(a.x+r*cos(h),t*3.06,a.y+r*sin(h));}
+      else if(k<4.5){float u=mix(a.x,a.y,t),f=u*24.+a.z*1.571+T*.5,r=1.45+.07*cos(f);p=vec3(-r*cos(3.1416*u),1.9+r*sin(3.1416*u)*.98,.07*sin(f));}
+      else if(k>6.5){float u=mix(a.x,a.y,t)*6.2832,r=1.051+.03*a.z*sin(u*9.+T);p=vec3(r*cos(u),1.95+r*sin(u),0.);}
+      else if(k>5.5)p=vec3(mix(a.xy,a.zw,t),.06*sin(t*12.+T*.6+b.z));
+      else{float u=mix(a.x,a.y,t),h=u*18.8496+T*.12,r=1.06+.42*cos(6.2832*u+1.)+.02*a.z;p=vec3(r*cos(h),1.95+r*sin(h),.12*sin(u*12.566)+.05*a.z);}
+      if(b.w>5.){p.x+=.10*sin(p.y*5.+T*1.4+p.z)*min(p.y,1.);p.y=-p.y;}return local(int(k+.5),p);}
+     void main(){float t=position.x;float th;ribbon(at(t),at(t+.02),0.,position.y,b.x>.5&&b.x<1.5?.026:.017,gl_Position,th);vE=position.y;float T=uT*uCalm;int i=int(b.x+.5);
+      vec3 hue=uCol[i];float e=.75+.7*pow(.5+.5*sin(t*6.-T*1.4+b.y*40.+a.x*30.),6.);
+      if(i==1){hue=mix(hue,a.w>.5?vec3(.75,.62,1.):vec3(.12,.55,1.),b.y*.8);e=(.35+.8*(1.-t)+.8*pow(.5+.5*sin(t*9.-T*1.6+b.y*40.),6.))*smoothstep(1.,.7,t)*mix(1.,mix(.05,1.9,a.w),uLit[1]);}   // once you have sieved it, only the primes still burn
+      if(i==2)e*=.35+1.2*uLit[2];
+      if(i==3){hue=mix(hue,vec3(1.,.5,.55),b.z*.6);e=.5+.9*exp(-t*12.)+.9*smoothstep(.76,.82,t)+.6*pow(.5+.5*sin(t*8.-T*1.4+b.y*50.),10.);}
+      if(i==5)hue=.66+vec3(.34,.30,.28)*cos(6.2832*mix(a.x,a.y,t)*3.-vec3(0.,2.3,4.));
+      if(i==6)hue=b.y>.5?vec3(1.,.76,.40):vec3(.36,.62,1.);
+      vC=mix(hue,vec3(1.),.06)*e*uPow[i]*th*.8*(b.w>5.?.30*exp(-abs(at(t).y)*.45):1.);}`,
     fragmentShader: `varying vec3 vC;varying float vE;void main(){gl_FragColor=vec4(vC*max(1.-vE*vE,0.),1.);}`,
   }), 4);
-  const q = quad(), l = []; for (let j = 0; j < 9; j++) l.push(3.4 - j * 1.25, 3.06, -2.2 + j * j * .25 + j * .6, 1); l.push(0, 1.2, 0, 2, 0, 1.2, 0, 3); inst(q, 'l', l, 4); q.instanceCount = l.length / 4;
+  for (let i = 0; i < N; i++) l.push(0, 1.3, 0, 10 + i, 0, 1.3, 0, 10 + i);
+  const q = quad(); inst(q, 'l', l, 4); q.instanceCount = l.length / 4;
   put(q, new THREE.ShaderMaterial({
     ...add, uniforms: U, side: THREE.DoubleSide,
-    vertexShader: COMMON + `attribute vec4 l;varying vec2 u;varying vec3 vC;varying float vK;void main(){u=position.xy;float s=l.w>2.5?0.:1.;vK=l.w;vec4 p=viewMatrix*vec4(placeAt(s)+vec3(l.x*mix(uX,1.,.45),l.y,l.z),1.);
-     float me=s<.5?uCome.x:uCome.y;p.xy+=u*(l.w>1.5?7.+9.*me:1.5);gl_Position=projectionMatrix*p;vC=(s<.5?COL0:COL1)*power(s);}`,
-    fragmentShader: `varying vec2 u;varying vec3 vC;varying float vK;void main(){float r=length(u),f=max(1.-r,0.);vec3 c=vK>1.5?vC*.10*f*f*(1.+.5*f):mix(vC,vec3(1.),.4)*(2.4*exp(-r*r*200.)+.22*exp(-r*r*18.)*f);gl_FragColor=vec4(c,1.);}`,
+    vertexShader: COMMON + `attribute vec4 l;varying vec2 u;varying vec3 vC;varying float vK;void main(){u=position.xy;vK=l.w;int i=int(l.w>9.?l.w-9.5:l.w+.3);if(l.w>9.)i=int(l.w-9.9);vec4 p=viewMatrix*vec4(local(i,l.xyz),1.);
+     float f=fract(l.w+.01);float big=i==2?(f>.1?1.15:.62)*(.85+.15*sin(uT*uCalm*(1.+h1(l.x+l.y*7.)*2.)+l.x*30.)):i==0?.95:i==4&&f>.1?.55:i==6?.8:i==7?(f>.1?1.:.42):1.25;
+     p.xy+=u*(l.w>9.?4.6+10.*uCome[i]:big);gl_Position=projectionMatrix*p;vC=uCol[i]*uPow[i]*(i==2&&f>.1?1.+uLit[2]:1.);}`,
+    fragmentShader: `varying vec2 u;varying vec3 vC;varying float vK;void main(){float r=length(u),f=max(1.-r,0.);vec3 c=vK>9.?vC*.085*f*f*(1.+.5*f):mix(vC,vec3(1.)*max(vC.b,vC.r),.4)*(2.4*exp(-r*r*200.)+.22*exp(-r*r*18.)*f);gl_FragColor=vec4(c,1.);}`,
   }), 5);
 }
 
@@ -215,7 +260,7 @@ const prime = n => { if (n < 2) return false; for (let p = 2; p * p <= n; p++) i
     vertexShader: COMMON + `attribute vec4 a;varying vec3 vC;void main(){vec2 p=a.xy;float sd=-shore(p);float T=uT*uCalm;float h=(.2+.42*a.z*a.z)*smoothstep(.02,.8,sd);float t=position.y;
      float wind=sin(p.x*.5+T*.9)*.5+sin(p.y*.8-T*.7+a.w*3.)*.5;vec2 lean=vec2(cos(a.w*6.28),sin(a.w*6.28))*.35+vec2(.3,.1)*wind;
      vec4 q=viewMatrix*vec4(p.x+lean.x*h*t*t,h*t,p.y+lean.y*h*t*t,1.);float d=-q.z;float wide=max(.016,d*1.5/uRes.y/projectionMatrix[1][1]);q.x+=position.x*wide*.5;gl_Position=projectionMatrix*q;
-     float tw=pow(.5+.5*sin(T*(.4+a.z)+a.w*40.),8.);vec3 lit=(COL0*power(0.)*smoothstep(-8.,8.,p.x)+COL1*power(1.)*smoothstep(8.,-8.,p.x))*.12;
+     float tw=pow(.5+.5*sin(T*(.4+a.z)+a.w*40.),8.);vec3 lit=vec3(0.);for(int s=0;s<8;s++)lit+=uCol[s]*uPow[s]*exp(-pow((p.x-uAt[s].x*.6)*.22,2.))*.12;
      vC=(mix(vec3(.02,.10,.30),vec3(.02,.24,.27),a.w)*(.35+.5*(.5+.5*wind))+lit+vec3(.25,.7,1.)*tw*.5*step(.75,a.w))*(.12*t+.88*t*t*t)*min(.016/wide,1.)*smoothstep(.8,2.2,d);
      if(h<.002||d<.3)gl_Position=vec4(2.,2.,2.,1.);}`,
     fragmentShader: `varying vec3 vC;void main(){gl_FragColor=vec4(vC,1.);}`,
@@ -251,9 +296,12 @@ const grade = new ShaderPass({
    c=pow(c,vec3(1./2.2));c+=(h(gl_FragCoord.xy+fract(t)*91.)-.5)*.014;gl_FragColor=vec4(c,1.);}`,
 }); composer.addPass(grade);
 let ratio = Math.min(devicePixelRatio || 1, 1.75);
+let spread = .58, reach = 1.1;   // how far round the arc goes, and how far you can turn to see it
 const resize = () => {
   const w = innerWidth, h = innerHeight, tall = w < h; cam.aspect = w / h; cam.fov = tall ? 74 : 50; cam.updateProjectionMatrix();
-  U.uX.value = Math.min(1, .56 * OUT * Math.tan(cam.fov * Math.PI / 360) * cam.aspect / SIDE);   // both lights always in view
+  const half = Math.atan(Math.tan(cam.fov * Math.PI / 360) * cam.aspect);   // half of what you see at once
+  spread = tall ? .86 : Math.max(.52, Math.min(.68, half * .88)); U.uX.value = spread; reach = Math.max(.12, spread - half * .75);
+  U.uAt.value.forEach((p, i) => { const a = spread * turnTo(i); p.set(OUT * Math.sin(a), 0, OUT * Math.cos(a)); });
   renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); composer.setPixelRatio(ratio); composer.setSize(w, h); U.uRes.value.set(w * ratio, h * ratio);
 };
 addEventListener('resize', resize); resize();
@@ -279,18 +327,54 @@ const bell = (f, v = 1) => [[1, .2, 5], [1.003, .12, 5], [2, .09, 3.4], [3, .06,
 
 /* ---------- the story ---------- */
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-const NAMES = ['sieve', 'lights'], spots = NAMES.map($);
-const memory = { get: n => { try { return localStorage.getItem('shore-' + n) === '1'; } catch { return false; } }, set: n => { try { localStorage.setItem('shore-' + n, '1'); } catch { /* it lasts as long as the page, then */ } } };
-const done = NAMES.map(memory.get), lit = done.map(d => (d ? 1 : 0)); let now = 0, act = 'shore', here = -1, from = 0, frameEl = null, ready = false, hush = 3, cues = [];
+const NAMES = ['bridges', 'sieve', 'sky', 'lights', 'turn', 'still', 'stars', 'ring'], NOTE = [146.8, 165, 185, 220, 247.5, 277.2, 293.7, 330], spots = NAMES.map($);
+const kept = {}, memory = { get: n => { try { return localStorage.getItem('shore2-' + n); } catch { return kept[n] ?? null; } }, set: (n, v) => { kept[n] = v; try { localStorage.setItem('shore2-' + n, v); } catch { /* it lasts as long as the page, then */ } }, clear: () => { for (const n of NAMES) for (const k of ['done-', 'awake-', 'guess-']) { delete kept[k + n]; try { localStorage.removeItem('shore2-' + k + n); } catch { /* nothing kept */ } } } };
+// what has to be finished before a light wakes; the thought that leads there; a guess; and what became of the guess
+const [BRIDGES, SIEVE, CANTOR, LIGHTS, TURN, STILL, STARS, RING] = NAMES.map((_, i) => i);
+const PATH = [
+  { to: BRIDGES, after: [] },
+  { to: SIEVE, after: [BRIDGES], lead: 'So some things cannot be done, and you can know it for certain.', ask: 'Here is another thought. Some numbers cannot be split into smaller ones. To find every one of them up to 100, how many strikes would it take?', guess: ['Dozens', 'Just a few'], then: ['You guessed dozens. It took four.', 'You guessed just a few. It took four.'] },
+  { to: CANTOR, after: [SIEVE], lead: 'Those numbers, the primes, never run out. Nor do the counting numbers.', ask: 'If two things are both endless, can one still be bigger?', guess: ['Endless is endless', 'One can be bigger'], then: ['You guessed that endless is endless. But no endless list could hold every sky.', 'You guessed that one can be bigger. It can: no endless list could hold every sky.'] },
+  { to: LIGHTS, after: [CANTOR], lead: 'So there is more than one kind of endless.', ask: 'Then add up something endless: 1, and 1/4, and 1/9, and on forever. Where does it go?', guess: ['Past everything', 'It settles down'], then: ['You guessed that it goes past everything. It settles, at π²/6.', 'You guessed that it settles down. It does, at π²/6.'] },
+  { to: STARS, after: [CANTOR, BRIDGES], lead: 'And between the bridges and the sky, something else has woken.' },
+  { to: TURN, after: [LIGHTS], lead: 'π, and at first there was no circle in sight.', ask: 'Think of something that only ever grows. Could it come back round to where it began?', guess: ['Never', 'It might'], then: ['You guessed never. It only had to grow sideways.', 'You guessed that it might. It only had to grow sideways.'] },
+  { to: STILL, after: [TURN], lead: 'So a number can be a turn.', ask: 'With numbers like that, does every equation built from powers of x have an answer?', guess: ['Not every one', 'Every one'], then: ['You guessed not every one. But the ring could not get past the star.', 'You guessed every one. The ring could never get past the star.'] },
+  { to: RING, after: [SIEVE, TURN], lead: 'The primes and the turning light have found each other.' },
+];
+const done = NAMES.map(n => memory.get('done-' + n) === '1'), awake = NAMES.map((n, i) => i === BRIDGES || memory.get('awake-' + n) === '1'), lit = done.map(d => (d ? 1 : 0)), wokeAt = awake.map(a => (a ? 0 : 1e9)), wide = awake.map(a => (a ? 1 : 0));
+let now = 0, act = 'shore', here = -1, from = 0, frameEl = null, ready = false, hush = 3, cues = [], fresh = -1, asking = null, risen = done.every(Boolean), riseAt = risen ? -99 : 1e9, still = 0;
 const tell = (t, secs = 0) => { if (t) $('say').textContent = t; $('say').classList.toggle('gone', !t); hush = t ? now + secs : Infinity; };
 const at = (t, f) => cues.push([now + t, f]);
+const whereIs = i => { const [x] = centre(i); return x < 30 ? ' Look to your left.' : x > innerWidth - 30 ? ' Look to your right.' : ''; };
+const shared = () => { const mine = NAMES.map((_, i) => i).filter(i => done[i] && i !== CANTOR); let both = new Set(ROOTS.below[mine[0]]); mine.slice(1).forEach(i => { const s = new Set(ROOTS.below[i]); both = new Set([...both].filter(k => s.has(k))); }); return both.size; };
+const rouse = i => { awake[i] = true; memory.set('awake-' + NAMES[i], '1'); wokeAt[i] = now; bell(NOTE[i], .8); at(.5, () => bell(NOTE[i] * 1.5, .5)); };
+const next = () => PATH.find(p => !awake[p.to] && p.after.every(i => done[i]));
+const ask = p => { asking = p; tell(p.ask, 1e6); [...$('guess').children].forEach((b, k) => { b.textContent = p.guess[k]; b.tabIndex = 0; }); at(1.6, () => { if (asking === p) $('guess').classList.add('on'); }); };
+const choose = k => { if (!asking) return; wake(); const p = asking; asking = null; $('guess').classList.remove('on'); [...$('guess').children].forEach(b => { b.tabIndex = -1; }); memory.set('guess-' + NAMES[p.to], String(k)); tell('Then go and see.', 4); at(1.2, () => { rouse(p.to); const w = whereIs(p.to); if (w) at(3, () => tell('A light has woken.' + w, 8)); at(w ? 12 : 5, onward); }); };
+// carry on along the path: one thing at a time, and only while you stand on the shore
+const onward = () => {
+  if (act !== 'shore' || asking) return; const p = next();
+  if (p) { tell(p.lead, 6.5); at(7, () => { if (p.ask) ask(p); else { rouse(p.to); const w = whereIs(p.to); if (w) tell(w.trim(), 5); at(6, onward); } }); }
+  else if (done.every(Boolean) && !risen) rise();
+};
+const rise = () => {
+  risen = true; tell('That was the last light. Look down.', 6);
+  at(7, () => { riseAt = now; [110, 146.8, 165, 220, 277.2, 330, 440].forEach((f, i) => at(i * 1.5, () => bell(f, .7))); });
+  at(11, () => tell(`Every thought you had here was held up by others: ${ROOTS.nodes.length - N} of them, down to the ones that nobody proves, only grants.`, 10));
+  at(23, () => tell('And the sky that no list can hold was beneath all the rest.', 9));
+  at(34, () => tell('It was never eight things. It was one, seen from eight places on the shore.', 12));
+};
 const greet = () => {
-  if (done[0] && done[1]) tell(`All ${ROOTS.primes} ideas the primes rest on, the lighthouses rest on too.`, 14);
-  else if (done[0] || done[1]) tell('Those are its roots, all the way down to the axioms at your feet.', 10);
-  else tell('Two lights. Touch the one you are curious about.', 12);
+  const i = fresh, n = done.filter(Boolean).length; fresh = -1; cues = [];
+  if (i < 0) { if (!n) tell('There is a light on the water. Touch it.', 14); else if (risen) tell('It is all still up there. Go back to any light you like.', 10); else { const p = PATH.find(p => awake[p.to] && !done[p.to]); if (p && !next()) tell('A light is waiting for you.' + whereIs(p.to), 9); else onward(); } return; }
+  let t = 0; const p = PATH.find(p => p.to === i), g = memory.get('guess-' + NAMES[i]), say = (w, s) => { at(t, () => tell(w, s)); t += s + .7; };
+  if (p.then && g !== null) say(p.then[+g], 7);
+  if (n === 1) say('Those threads are its roots: every idea it rests on, down to the ones at your feet.', 9);
+  else if (n === 3) say(`Three lights now. ${shared()} ideas lie beneath ${done[CANTOR] ? 'all but the sky' : 'every one of them'}.`, 8);
+  at(t, onward);
 };
 at(4.5, () => greet());
-const centre = i => { const p = new THREE.Vector3((i ? -1 : 1) * SIDE * U.uX.value, 1.4, OUT).project(cam); return [(p.x + 1) * innerWidth / 2, (1 - p.y) * innerHeight / 2]; };
+const centre = i => { const p = U.uAt.value[i].clone().setY(1.7).project(cam); return [(p.x + 1) * innerWidth / 2, (1 - p.y) * innerHeight / 2]; };
 // the place opens out of its own light: a soft-edged circle, seen from exactly where you stand
 const open = e => {
   if (!frameEl) return; const s = frameEl.style;
@@ -298,34 +382,35 @@ const open = e => {
   const [x, y] = centre(here), R = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y)), r = e * R * 1.45;
   s.opacity = e > .001 ? 1 : 0; const m = e >= 1 ? 'none' : `radial-gradient(circle at ${x}px ${y}px,#000 ${r * .62}px,transparent ${r}px)`; s.maskImage = m; s.webkitMaskImage = m;
   // it is made of light first, and the light thins until you see the place through it
-  const b = $('burst').style, l = 1 - e, c = here ? '255,206,140' : '150,196,255', q = Math.max(r, 1); b.display = e > .001 && e < 1 ? 'block' : 'none';
+  const b = $('burst').style, l = 1 - e, c = HUES[here].map(v => Math.round(120 + 135 * v)).join(), q = Math.max(r, 1); b.display = e > .001 && e < 1 ? 'block' : 'none';
   b.background = `radial-gradient(circle at ${x}px ${y}px,rgba(255,250,240,${Math.min(1, l ** 5 * 1.1)}) 0,rgba(${c},${l ** 4}) ${q * .55}px,rgba(${c},${.75 * l ** 1.5}) ${q * .86}px,rgba(${c},${.22 * l}) ${q * 1.08}px,rgba(${c},0) ${q * 1.45}px)`;
 };
 const call = i => {
-  if (act !== 'shore') return; wake(); act = 'coming'; here = i; from = now; ready = false; cues = []; tell(''); yawT = yaw; pitchT = pitch;
-  bell(i ? 220 : 165); bell(i ? 330 : 247.5, .5); tone(55, 0, .2, 7, 0, 3);
+  if (act !== 'shore' || !awake[i]) return; wake(); if (asking) { asking = null; $('guess').classList.remove('on'); } act = 'coming'; here = i; from = now; ready = false; cues = []; tell(''); yawT = yaw; pitchT = pitch;
+  bell(NOTE[i]); bell(NOTE[i] * 1.5, .5); tone(55, 0, .2, 7, 0, 3);
   frameEl = document.createElement('iframe'); frameEl.title = spots[i].querySelector('b').textContent; frameEl.setAttribute('sandbox', 'allow-scripts'); frameEl.allow = 'autoplay'; frameEl.style.pointerEvents = 'none';
   frameEl.srcdoc = PLACES[NAMES[i]]; $('burst').before(frameEl); $('home').classList.add('on'); $('home').tabIndex = 0;
 };
 const home = () => {
   if (!['coming', 'opening', 'there'].includes(act)) return;
   const was = act; act = 'closing'; from = was === 'there' ? now : now - 3 * (1 - opened); $('home').classList.remove('on'); $('home').tabIndex = -1; if (frameEl) frameEl.style.pointerEvents = 'none';
-  wake(); bell(here ? 330 : 247.5, .5); bell(here ? 220 : 165, .6); wakeUp();
+  wake(); bell(NOTE[here] * 1.5, .5); bell(NOTE[here], .6); wakeUp();
 };
 addEventListener('message', e => {
   if (!frameEl || e.source !== frameEl.contentWindow) return; const m = e.data?.shore;
-  if (m === 'ready') ready = true; else if (m === 'done') { done[here] = true; memory.set(NAMES[here]); } else if (m === 'home') home();
+  if (m === 'ready') ready = true; else if (m === 'done') { if (!done[here]) fresh = here; done[here] = true; memory.set('done-' + NAMES[here], '1'); } else if (m === 'home') home();
 });
-spots.forEach((b, i) => { b.addEventListener('click', () => call(i)); for (const [e, v] of [['pointerenter', 1], ['focus', 1], ['pointerleave', 0], ['blur', 0]]) b.addEventListener(e, () => { overB[i] = v; }); });
-const overB = [0, 0]; $('home').addEventListener('click', home); addEventListener('keydown', e => { if (e.key === 'Escape') home(); });
+spots.forEach((b, i) => { b.addEventListener('click', () => call(i)); for (const [e, v] of [['pointerenter', 1], ['focus', 1], ['pointerleave', 0], ['blur', 0]]) b.addEventListener(e, () => { overB[i] = v; if (e === 'focus' && b.matches(':focus-visible')) { const [x] = centre(i); if (x < 60 || x > innerWidth - 60) yawT = Math.max(-reach, Math.min(reach, spread * turnTo(i))); } }); });
+const overB = all(0); $('home').addEventListener('click', home); [...$('guess').children].forEach((b, k) => { b.tabIndex = -1; b.addEventListener('click', () => choose(k)); });
+$('over').addEventListener('click', () => { memory.clear(); location.reload(); }); addEventListener('keydown', e => { if (e.key === 'Escape') home(); });
 
 /* ---------- looking and touching ---------- */
 let mx = -1, my = -1, over = -1, down = null;
-const pick = (x, y) => { for (let i = 0; i < 2; i++) { const [cx, cy] = centre(i), r = Math.max(60, Math.min(innerWidth * .23, innerHeight * .16)); if (Math.hypot(x - cx, (y - cy) * 1.1) < r) return i; } return -1; };
+const pick = (x, y) => { const gap = Math.abs(centre(2)[0] - centre(3)[0]) / 2; let best = -1, d = Math.max(44, Math.min(gap, 130)); for (let i = 0; i < N; i++) { if (!awake[i]) continue; const [cx, cy] = centre(i), r = Math.hypot(x - cx, (y - cy) * .8); if (r < d) { d = r; best = i; } } return best; };
 canvas.addEventListener('pointerdown', e => { wake(); canvas.setPointerCapture(e.pointerId); down = { x: e.clientX, y: e.clientY, yaw: yawT, pitch: pitchT, far: 0 }; });
 canvas.addEventListener('pointermove', e => {
   document.body.classList.toggle('mouse', e.pointerType === 'mouse'); mx = e.clientX; my = e.clientY;
-  if (down) { const dx = mx - down.x, dy = my - down.y; down.far = Math.max(down.far, Math.hypot(dx, dy)); if (down.far > 7 && act === 'shore') { yawT = Math.max(-1.1, Math.min(1.1, down.yaw + dx * .0028)); pitchT = Math.max(-.7, Math.min(1.2, down.pitch + dy * .0028)); } }
+  if (down) { const dx = mx - down.x, dy = my - down.y; down.far = Math.max(down.far, Math.hypot(dx, dy)); if (down.far > 7 && act === 'shore') { yawT = Math.max(-reach, Math.min(reach, down.yaw + dx * .0028)); pitchT = Math.max(-.7, Math.min(1.2, down.pitch + dy * .0028)); } }
 });
 canvas.addEventListener('pointerup', e => { if (down && down.far <= 7) { const i = pick(e.clientX, e.clientY); if (i >= 0) call(i); } down = null; if (e.pointerType !== 'mouse') mx = my = -1; });
 canvas.addEventListener('pointercancel', () => { down = null; });
@@ -344,14 +429,20 @@ const step = dt => {
   if (act === 'opening') { opened = smooth(0, 4.2, now - from); come = .55 + .45 * opened; open(opened); if (opened >= 1) { act = 'there'; frameEl.style.pointerEvents = ''; frameEl.focus(); } }
   if (act === 'closing') { opened = Math.min(opened, 1 - smooth(0, 3, now - from)); come = .5 * opened; open(opened);
     if (now - from >= 3) { frameEl.remove(); frameEl = null; $('burst').style.display = 'none'; act = 'shore'; opened = 0; spots[here].focus({ preventScroll: true }); if (!matchMedia(':focus-visible').matches) spots[here].blur(); here = -1; at(1.5, greet); } }
-  const c = U.uCome.value; ['x', 'y'].forEach((k, i) => { const want = i === here ? come : 0; c[k] += (want - c[k]) * (1 - Math.exp(-dt * 5)); if (want === 0 && c[k] < .002) c[k] = 0; });
+  const c = U.uCome.value; NAMES.forEach((_, k) => { const i = k; const want = i === here ? come : 0; c[k] += (want - c[k]) * (1 - Math.exp(-dt * 5)); if (want === 0 && c[k] < .002) c[k] = 0; });
   // what you finished kindles once you are back to see it
-  ['x', 'y'].forEach((k, i) => { if (act === 'shore' && done[i]) lit[i] += (1 - lit[i]) * (1 - Math.exp(-dt * .7)); U.uLit.value[k] = lit[i]; });
+  NAMES.forEach((_, i) => { const k = i; if (act === 'shore' && done[i]) lit[i] += (1 - lit[i]) * (1 - Math.exp(-dt * .7)); U.uLit.value[k] = lit[i]; });
   over = act !== 'shore' || (down && down.far > 7) ? -1 : pick(mx, my);
-  ['x', 'y'].forEach((k, i) => { const o = U.uOver.value; o[k] += (((over === i || overB[i]) && act === 'shore' ? 1 : 0) - o[k]) * (1 - Math.exp(-dt * 4)); });
-  U.uFin.value = .35 + .3 * (lit[0] + lit[1]) / 2;
-  spots.forEach((b, i) => { const [x, y] = centre(i), a = smooth(3 + i * .7, 5 + i * .7, now) * (act === 'shore' ? 1 : Math.max(0, 1 - (now - from) * 1.5)) * (Math.abs(x - innerWidth / 2) < innerWidth * .62 ? 1 : 0); b.style.opacity = act === 'closing' ? 0 : a; b.style.pointerEvents = act === 'shore' ? '' : 'none'; b.tabIndex = act === 'shore' ? 0 : -1;
-    b.style.transform = `translate(${Math.max(b.offsetWidth / 2 + 6, Math.min(innerWidth - b.offsetWidth / 2 - 6, x))}px,${y - Math.min(innerHeight * .17, 150)}px) translate(-50%,-100%)`; });
+  NAMES.forEach((_, i) => { const k = i, o = U.uOver.value; o[k] += (((over === i || overB[i]) && act === 'shore' ? 1 : 0) - o[k]) * (1 - Math.exp(-dt * 4)); });
+  still += ((asking ? 1 : 0) - still) * (1 - Math.exp(-dt * 2)); U.uRise.value = smooth(0, 13, now - riseAt); const up = U.uRise.value;
+  NAMES.forEach((_, i) => { if (awake[i]) wide[i] += (1 - wide[i]) * (1 - Math.exp(-dt * .8)); const stir = Math.max(0, 1 - (now - wokeAt[i]) / 7) * (wokeAt[i] > 0 ? 1 : 0), me = c[i], other = Math.max(...c.filter((_, j) => j !== i)), l = lit[i], o = U.uOver.value[i], n = lit.reduce((a, v) => a + v, 0);
+    U.uPow.value[i] = (.42 + .07 * (1 - l) * Math.sin(now * 1.6 + i * 2.4) * U.uCalm.value + .16 * l + .22 * o + .55 * stir * wide[i] + 1.5 * me) * wide[i] * (1 - .94 * other) * smooth(1, 4, now);
+    U.uRoot.value[i] = (.022 + .15 * l / Math.max(1, n * .55) + .13 * o + .16 * stir + .10 * up) * wide[i] * (1 - other) * (1 + me) * (1 - .8 * still); });
+  U.uFin.value = .35 + .3 * lit.reduce((a, v) => a + v, 0) / N;
+  const facing = NAMES.map((_, i) => Math.abs(centre(i)[0] - innerWidth / 2)).reduce((m, v, i, l) => (v < l[m] ? i : m), 0);
+  spots.forEach((b, i) => { const [x, y] = centre(i), a = smooth(3, 5, now) * wide[i] * (act === 'shore' ? 1 : Math.max(0, 1 - (now - from) * 1.5)) * (Math.abs(x - innerWidth / 2) < innerWidth * .62 ? 1 : 0); b.style.opacity = act === 'closing' ? 0 : a; b.classList.toggle('on', over === i || !!overB[i] || (over < 0 && phone && i === facing)); b.style.pointerEvents = act === 'shore' && awake[i] ? '' : 'none'; b.tabIndex = act === 'shore' && awake[i] ? 0 : -1; b.style.visibility = awake[i] ? '' : 'hidden';
+    b.style.transform = `translate(${x}px,${y - Math.min(innerHeight * .13, 118)}px) translate(-50%,-100%)`; });
+  $('over').classList.toggle('on', act === 'shore' && done.some(Boolean)); $('over').tabIndex = act === 'shore' && done.some(Boolean) ? 0 : -1;
   $('wisp').style.transform = `translate(${mx}px,${my}px) scale(${over >= 0 ? 1.7 : 1})`; $('wisp').style.visibility = act === 'shore' ? '' : 'hidden';
 };
 let prev = 0, slow = 0, count = 0, auto = true, asleep = false;
@@ -365,7 +456,7 @@ const frame = t => {
 const wakeUp = () => { if (asleep && auto) { asleep = false; requestAnimationFrame(t => { prev = t; frame(t); }); } };
 requestAnimationFrame(t => { prev = t; frame(t); });
 // for stills and checks: stop the clock and move it by hand
-window.shore = { call, home, pick, centre, still() { auto = false; }, finish(i) { done[i] = true; }, go(s) { for (let i = 0; i < s * 20; i++) step(.05); composer.render(); }, state: () => ({ now, act, here, done: [...done], opened, ready, asleep, uX: U.uX.value, words: $('say').classList.contains('gone') ? '' : $('say').textContent, info: renderer.info.render }) };
+window.shore = { skip(s) { for (let i = 0; i < s * 10; i++) step(.1); }, call, home, pick, centre, still() { auto = false; }, choose, finish(i) { if (!done[i]) fresh = i; done[i] = awake[i] = true; memory.set('done-' + NAMES[i], '1'); memory.set('awake-' + NAMES[i], '1'); }, greet, guesses: () => (asking ? [...asking.guess] : null), go(s) { for (let i = 0; i < s * 20; i++) step(.05); composer.render(); }, state: () => ({ now, act, here, done: [...done], awake: [...awake], rise: U.uRise.value, fresh, opened, ready, asleep, uX: U.uX.value, words: $('say').classList.contains('gone') ? '' : $('say').textContent, info: renderer.info.render }) };
 </script>
 </body>
 </html>

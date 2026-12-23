@@ -1,13 +1,16 @@
 """THROWAWAY SPIKE. Puts the shore together as one page: python3 prototypes/shore.py OUT.html [graph.json]
 
-It fills shore.html with the two places (as they stand, plus a few lines that say "ready", "done" and "home") and with the real
-roots: every landmark in data/graph.json that "there are infinitely many primes" or the Basel sum rests on. A thread is a real
+It fills shore.html with the eight places (as they stand, plus a few lines that say "ready", "done" and "home") and with the real
+roots: every landmark in data/graph.json that any of their theorems rests on. A thread is a real
 "rests on"; one that only repeats a longer path is left out. Nothing here is random."""
 import json, pathlib, sys
 
 HERE = pathlib.Path(__file__).parent
 N = {n['id']: n for n in json.loads(pathlib.Path(sys.argv[2] if len(sys.argv) > 2 else HERE.parent / 'data/graph.json').read_text())['nodes']}
-TIPS = {'infpn': 1, 'basel': -1}  # left is +x
+PLACES = [('bridges', 'seven-bridges.html', 'konigsberg', 3), ('sieve', 'sieve-of-light.html', 'infpn', 2), ('sky', 'unlisted-sky.html', 'canth', 0),
+          ('lights', 'lighthouses.html', 'basel', 5), ('turn', 'turning-light.html', 'efipi', 6), ('still', 'still-point.html', 'fta', 7),
+          ('stars', 'six-stars.html', 'ramsey', 4), ('ring', 'ring-of-primes.html', '2sq', 1)]  # and how far from the left each one stands
+TIPS = {t: round(1 - 2 * slot / 7, 4) for _, _, t, slot in PLACES}  # left is +x
 
 
 def under(s):
@@ -47,19 +50,22 @@ x = {i: x[i] if i in TIPS or len(rows[rank[i]]) > 3 else max(-1.05, min(1.05, x[
 where = {i: k for k, i in enumerate(ids)}
 # the axioms and definitions lie scattered along the bank, not on a ruled line
 rank.update({i: ((k * 0.7548776662) % 1) * .06 for k, i in enumerate(ids) if rank[i] == 0})
-roots = {'nodes': [[round(x[i], 3), round(rank[i], 4), int(i in below['infpn'] or i == 'infpn'), int(i in below['basel'] or i == 'basel')] for i in ids],
-         'edges': [[where[a], where[b]] for a, b in edges], 'shared': len(below['infpn'] & below['basel']), 'primes': len(below['infpn'])}
+own = {i: sum(1 << k for k, t in enumerate(TIPS) if i == t or i in below[t]) for i in ids}  # which places rest on it
+roots = {'nodes': [[round(x[i], 3), round(rank[i], 4), own[i]] for i in ids], 'edges': [[where[a], where[b]] for a, b in edges],
+         'below': [sorted(where[i] for i in below[t]) for t in TIPS], 'tips': [where[t] for t in TIPS]}
+# what the shore says at the very end: the sky's theorem lies beneath the others
+assert all('canth' in below[t] for t in TIPS if t != 'canth')
 
 BRIDGE = """<script type="module">
-const say = m => parent.postMessage({ shore: m }, '*'); const w = () => window.lights || window.sieve; let up = 0, done = false;
+const say = m => parent.postMessage({ shore: m }, '*'); const w = () => window.place || window.skies || window.lights || window.sieve; let up = 0, done = false;
 const t = setInterval(() => { if (!w()) return; if (!up) { up = performance.now(); }
   if (up > 0 && performance.now() - up > 2300) { up = Infinity; say('ready'); }
-  if (!done && (window.lights ? lights.state().act === 'end' : sieve.count().length === 25)) { done = true; say('done'); } }, 150);
+  if (!done && (window.sieve ? sieve.count().length === 25 : w().state().act === 'end')) { done = true; say('done'); } }, 150);
 addEventListener('keydown', e => { if (e.key === 'Escape') say('home'); });
 </script>"""
 safe = lambda v: json.dumps(v, ensure_ascii=False).replace('</', '<\\/').replace('<!--', '<\\!--')
 places = {}
-for name, file in (('sieve', 'sieve-of-light.html'), ('lights', 'lighthouses.html')):
+for name, file, _, _ in PLACES:
     page = (HERE / file).read_text(); assert page.count('</body>') == 1
     if name == 'sieve':  # on a phone, never soften it so far that it blurs
         old = 'if (slow / 50 > .024 && ratio > .7) { ratio = Math.max(.7,'; assert page.count(old) == 1
@@ -69,4 +75,4 @@ out = (HERE / 'shore.html').read_text()
 for mark, v in (('/*ROOTS*/null', roots), ('/*PLACES*/null', places)):
     assert out.count(mark) == 1; out = out.replace(mark, safe(v).replace('<\\!--', '\\u003c!--') if v is places else safe(v))
 pathlib.Path(sys.argv[1]).write_text(out)
-print(len(ids), 'ideas,', len(edges), 'threads,', roots['shared'], 'of', roots['primes'], 'shared,', len(out) // 1024, 'KB')
+print(len(ids), 'ideas,', len(edges), 'threads,', len(set.intersection(*[below[t] for t in TIPS if t != 'canth'])), 'beneath the others,', len(out) // 1024, 'KB')
