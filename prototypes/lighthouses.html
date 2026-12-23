@@ -6,7 +6,8 @@
        a right angle and P is the foot of its altitude, so 1/PA'^2 + 1/PB'^2 = 1/PP'^2 (the inverse Pythagorean theorem).
      - While P fades by w and A and B kindle by w the sum is (1-w)/h^2 + w(1/a^2 + 1/b^2) = 1/h^2: exactly constant at every moment.
      - The ring shows each light's true share. In the end the shore is a line, the lights stand at the odd numbers on both sides, and
-       pi^2/4 = 2(1 + 1/9 + 1/25 + ...). One side with the even numbers put in is 2/3 of that: pi^2/6. -->
+       pi^2/4 = 2(1 + 1/9 + 1/25 + ...), so one side is pi^2/8. The even numbers are the whole row twice as far away: a quarter of it.
+     So the odd ones are three quarters, and the whole row is pi^2/6. The small number under the globe's is summed from the lights. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -56,9 +57,9 @@ const colour = s => { const j = Math.floor((Math.abs(s) - 1) / 2), c = new THREE
 let seed = 7;
 const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
 
-/* ---------- lights: three sets of slots (two that take turns, and the even numbers), read by every shader ---------- */
-const W = 1024, SETS = 3, NEAR = 72;
-const tex = new Float32Array(W * SETS * 2 * 4);   // rows 0-2: x, z, strength, flash; rows 3-5: colour, step
+/* ---------- lights: sets of slots (two that take turns, the even numbers, and a copy of the whole row that is not counted), read by every shader ---------- */
+const W = 1024, SETS = 4, NEAR = 72;
+const tex = new Float32Array(W * SETS * 2 * 4);   // first a row per set: x, z, strength, flash; then a row per set: colour, step
 const lampTex = new THREE.DataTexture(tex, W, SETS * 2, THREE.RGBAFormat, THREE.FloatType);
 const sets = Array.from({ length: SETS }, () => ({ s: [], K: 1, w: () => 0, flash: -1e6 }));
 const fill = (i, steps) => {
@@ -67,6 +68,7 @@ const fill = (i, steps) => {
 };
 const shoreSteps = k => { const n = 2 ** k; if (!k) return [1]; const l = []; for (let s = 1; s < n; s += 2) l.push(s, -s); return l; };
 fill(2, Array.from({ length: W }, (_, i) => 2 * (i + 1)));
+fill(3, Array.from({ length: 200 }, (_, i) => i + 1)); for (let j = 0; j < 200; j++) tex.set([.62, .74, 1], ((3 + SETS) * W + j) * 4);
 
 const NL = 12; // the nearest lights, for what they light up
 const U = {
@@ -296,32 +298,51 @@ const RN = 1024, ringData = new Float32Array(RN * 4), ringTex = new THREE.DataTe
      if(vM<0.)c*=.3*mirrorOn(vW);gl_FragColor=vec4(c,1.);}`,
   }), 11);
 }
+let twoTone = 0; // 1: the ring shows only odd (gold) and even (blue)
 const drawRing = () => {
   // from the top: the right-hand lights clockwise, the left-hand ones the other way, nearest first
   ringData.fill(0); const right = [], left = []; let all = 0;
-  sets.forEach((set, i) => set.s.forEach((s, j) => { const o = (i * W + j) * 4, w = tex[o + 2]; if (w < 1e-4) return; const x = tex[o] / STEP, z = tex[o + 1] / STEP, share = w / (x * x + z * z) / FIRST; all += share; (s > 0 ? right : left).push([Math.abs(s), share, ((i + SETS) * W + j) * 4]); }));
+  sets.slice(0, 3).forEach((set, i) => set.s.forEach((s, j) => { const o = (i * W + j) * 4, w = tex[o + 2]; if (w < 1e-4) return; const x = tex[o] / STEP, z = tex[o + 1] / STEP, share = w / (x * x + z * z) / FIRST; all += share; (s > 0 ? right : left).push([Math.abs(s) + (i === 2 ? 1e6 : 0), share, ((i + SETS) * W + j) * 4, i === 2 ? [.3, .62, 1] : [1, .72, .3]]); }));
   const paint = (list, dir) => {
     list.sort((a, b) => a[0] - b[0]); let at = 0, prev = 0;
-    for (const [s, share, c] of list) { const from = at * RN; at += share; const to = at * RN; const gap = s !== prev && to - from > 5 ? 2 : 0; prev = s;
-      for (let i = Math.floor(from); i < Math.min(Math.ceil(to), RN); i++) { const cover = Math.min(to, i + 1) - Math.max(from, i); if (cover <= 0) continue; const o = (dir > 0 ? i : RN - 1 - i) * 4, k = i < from + gap ? .12 : 1; for (let q = 0; q < 3; q++) ringData[o + q] += tex[c + q] * cover * k; ringData[o + 3] = 1; } }
+    for (const [s, share, c, group] of list) { const from = at * RN; at += share; const to = at * RN; const gap = s !== prev && to - from > 5 ? 2 : 0; prev = s;
+      for (let i = Math.floor(from); i < Math.min(Math.ceil(to), RN); i++) { const cover = Math.min(to, i + 1) - Math.max(from, i); if (cover <= 0) continue; const o = (dir > 0 ? i : RN - 1 - i) * 4, k = i < from + gap ? .12 : 1; for (let q = 0; q < 3; q++) ringData[o + q] += (tex[c + q] * (1 - twoTone) + group[q] * twoTone) * cover * k; ringData[o + 3] = 1; } }
   };
   paint(right, 1); paint(left, -1); ringTex.needsUpdate = true; return all;
 };
 
-/* ---------- the first lake, remembered: its shore unrolls onto the line ---------- */
-const ghost = { ...U, uG: { value: 0 }, uGK: { value: kOf(0) / STEP }, uAcross: { value: 0 } };
+/* ---------- measuring the first lake: a gold thread around its shore, then straight across ---------- */
+const gauge = { ...U, uG: { value: 0 }, uRound: { value: 0 }, uStraight: { value: 0 } };
 {
   const g = strip(160); inst(g, 'k', [0, 1], 1); g.instanceCount = 2;
   put(g, new THREE.ShaderMaterial({
-    ...add, side: THREE.DoubleSide, uniforms: ghost,
-    vertexShader: COMMON + LINE + `uniform float uG,uGK,uAcross;attribute float k;varying float vE,vA,vT;
-     vec3 at(float t){float s=(t*2.-1.)*${STEP.toFixed(1)};float a=s*uGK;return abs(uGK)<1e-4?vec3(-s,.03,s*a*.5):vec3(-sin(a)/uGK,.03,(1.-cos(a))/uGK);}
-     void main(){float t=position.x;vec3 A=at(t),B=at(t+.004);float th;vec4 pos;vA=uG;
-      if(k>.5){A=vec3(0.,.03,0.);B=vec3(0.,.03,${(2 / Math.PI * STEP).toFixed(5)});vA=uAcross;ribbon(A,B,t,position.y,.018,pos,th);}else ribbon(A,B,0.,position.y,.024,pos,th);
-      vE=position.y;vT=t;vA*=th;gl_Position=pos;if(vA<.002)gl_Position=vec4(2.,2.,2.,1.);}`,
-    fragmentShader: `uniform float uT;varying float vE,vA,vT;void main(){gl_FragColor=vec4(vec3(1.,.8,.45)*vA*(1.-vE*vE)*(1.1+.5*pow(.5+.5*sin(vT*25.-uT*2.),8.)),1.);}`,
+    ...add, side: THREE.DoubleSide, uniforms: gauge,
+    vertexShader: COMMON + LINE + `attribute float k;varying float vE,vA,vT,vK;
+     vec3 at(float t){float a=3.14159265*(t*2.-1.);float R=${(STEP / Math.PI).toFixed(6)};return vec3(-sin(a)*R,.03,(1.-cos(a))*R);}
+     void main(){float t=position.x;float th;vec4 pos;if(k>.5)ribbon(vec3(0.,.03,0.),vec3(0.,.03,${(2 / Math.PI * STEP).toFixed(5)}),t,position.y,.022,pos,th);else ribbon(at(t),at(t+.004),0.,position.y,.03,pos,th);
+      vE=position.y;vK=k;vT=k>.5?t:abs(t*2.-1.);vA=th;gl_Position=pos;}`,
+    fragmentShader: `uniform float uG,uRound,uStraight;varying float vE,vA,vT,vK;void main(){float head=vK>.5?uStraight:uRound;float x=head-vT;
+     float e=step(0.,x)*step(.001,head)*(.95+2.5*exp(-x*22.)*step(head,.999));gl_FragColor=vec4(vec3(1.,.78,.4)*uG*vA*(1.-vE*vE)*e,1.);}`,
   }), 5);
 }
+
+/* ---------- words that stand in the world: the measurements, and what the globe holds ---------- */
+const label = (x, y, z, high) => {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 128; const t = new THREE.CanvasTexture(c); t.anisotropy = 4;
+  const u = { uM: { value: t }, uA: { value: 0 } }; let text = '';
+  const m = put(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ ...add, uniforms: u, side: THREE.DoubleSide,
+    vertexShader: `varying vec2 u;void main(){u=uv;vec4 q=viewMatrix*vec4(${[x, y, z].map(v => v.toFixed(4)).join()},1.);q.xy+=position.xy*vec2(${(2 * high).toFixed(3)},${(high / 2).toFixed(3)});gl_Position=projectionMatrix*q;}`,
+    fragmentShader: `uniform sampler2D uM;uniform float uA;varying vec2 u;void main(){gl_FragColor=vec4(vec3(1.,.9,.72)*texture2D(uM,u).r*uA,1.);}` }), 13);
+  const draw = () => { const k = c.getContext('2d'); k.fillStyle = '#000'; k.fillRect(0, 0, 512, 128); k.fillStyle = '#fff'; k.font = '400 84px Marcellus, Georgia, serif'; k.textAlign = 'center'; k.textBaseline = 'middle'; k.fillText(text, 256, 68); t.needsUpdate = true; };
+  document.fonts?.load('400 84px Marcellus', '0123').then(draw).catch(() => {});
+  return { say(v) { if (v !== text) { text = v; draw(); } }, show(a) { u.uA.value = a; m.visible = a > .003; } };
+};
+const R0 = STEP / Math.PI;
+const steps = [label(-R0 - 1.15, .25, R0 - .35, .42), label(R0 + .75, .25, R0, .42)]; steps.forEach(l => l.say('1 step'));
+const acrossLabel = label(-.62, .1, R0 - .1, .4); acrossLabel.say('2 ÷ π');
+const holds = label(0, LAMP + 1.42, 0, .62), exact = label(0, LAMP + 1.13, 0, .27);
+let held = '', heldAt = 0, holdsNow = 0;
+const hold = v => { heldAt = now; held = v; };
 
 /* ---------- the numbers on the line, and what each one gives ---------- */
 const atlas = document.createElement('canvas'); atlas.width = atlas.height = 2000;
@@ -334,12 +355,12 @@ const drawAtlas = () => {
 drawAtlas(); Promise.all([document.fonts?.load('400 92px Marcellus', '0123456789/')]).then(drawAtlas).catch(() => {});
 const NU = { ...U, uA: { value: atlasTex }, uNum: { value: 0 } };
 {
-  const g = quad(), a = []; for (let s = 0; s < SETS; s++) for (let j = 0; j < 60; j++) a.push(s, j); inst(g, 'a', a, 2); g.instanceCount = a.length / 2;
+  const g = quad(), a = []; for (let s = 0; s < 3; s++) for (let j = 0; j < 60; j++) a.push(s, j); inst(g, 'a', a, 2); g.instanceCount = a.length / 2;
   put(g, new THREE.ShaderMaterial({
     ...add, uniforms: NU, side: THREE.DoubleSide,
     vertexShader: COMMON + `uniform float uNum;attribute vec2 a;varying vec2 u;varying vec3 vC;void main(){vec4 L=lampAt(a.x,a.y),C=lampCol(a.x,a.y);float n=abs(C.w);
      if(L.z*uNum<.01||n>99.5){gl_Position=vec4(2.,2.,2.,1.);return;}vec4 q=viewMatrix*vec4(L.x,2.55,L.y,1.);float d=-q.z;q.xy+=position.xy*max(.5,d*.045);gl_Position=projectionMatrix*q;
-     vC=mix(C.rgb,vec3(1.),.6)*L.z*uNum*smoothstep(75.,25.,d)*smoothstep(1.,3.,d);float id=n-1.;vec2 c=vec2(mod(id,10.),floor(id/10.));vec2 k=position.xy*.5+.5;u=vec2((c.x+k.x)/10.,1.-(c.y+1.-k.y)/10.);}`,
+     vC=mix(C.rgb,vec3(1.),.6)*L.z*uNum*smoothstep(40.,20.,d)*smoothstep(1.,3.,d);float id=n-1.;vec2 c=vec2(mod(id,10.),floor(id/10.));vec2 k=position.xy*.5+.5;u=vec2((c.x+k.x)/10.,1.-(c.y+1.-k.y)/10.);}`,
     fragmentShader: `uniform sampler2D uA;varying vec2 u;varying vec3 vC;void main(){gl_FragColor=vec4(vC*texture2D(uA,u).r,1.);}`,
   }), 12);
 }
@@ -401,7 +422,7 @@ const wake = () => {
     o.frequency.value = 110 * n + side * .11 * n; g.gain.value = 0; if (p.pan) p.pan.value = side * Math.min(.85, .2 + n * .05); o.connect(g); g.connect(p); p.connect(dry); p.connect(wet); o.start(); voices.set(n * side, g);
   }
 };
-const hear = () => { if (!ac) return; const v = new Map(); sets.forEach((set, i) => { for (let j = 0; j < Math.min(set.s.length, 26); j++) { const o = (i * W + j) * 4, w = tex[o + 2]; if (w > 0) v.set(set.s[j], (v.get(set.s[j]) || 0) + w * STEP * STEP / (tex[o] ** 2 + tex[o + 1] ** 2) / FIRST); } }); voices.forEach((g, s) => g.gain.setTargetAtTime((v.get(s) || 0) * .1, ac.currentTime, .15)); };
+const hear = () => { if (!ac) return; const v = new Map(); sets.slice(0, 3).forEach((set, i) => { for (let j = 0; j < Math.min(set.s.length, 26); j++) { const o = (i * W + j) * 4, w = tex[o + 2]; if (w > 0) v.set(set.s[j], (v.get(set.s[j]) || 0) + w * STEP * STEP / (tex[o] ** 2 + tex[o + 1] ** 2) / FIRST); } }); voices.forEach((g, s) => g.gain.setTargetAtTime((v.get(s) || 0) * .1, ac.currentTime, .15)); };
 const tone = (f, delay, vol, dur, pan = 0, attack = .006) => {
   if (!ac || f > 9000) return; const at = ac.currentTime + .01 + delay;
   const o = ac.createOscillator(), g = ac.createGain(), p = ac.createStereoPanner ? ac.createStereoPanner() : ac.createGain(); if (p.pan) p.pan.value = pan;
@@ -414,12 +435,14 @@ const bell = (f, v = 1) => [[1, .2, 5], [1.003, .12, 5], [2, .09, 3.4], [3, .06,
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const words = document.getElementById('say'); let hush = Infinity, now = 0;
 const tell = (t, secs = 0) => { if (t) words.innerHTML = t; words.classList.toggle('gone', !t); hush = t ? now + secs : Infinity; };
-let k = 0, live = 0, turn = null, run = false, act = 'lake', since = 0, cues = [], K = kOf(0), told = false;
+let k = 0, live = 0, turn = null, run = false, act = 'start', cues = [], measured = 1e9, slid = 1e9, swing = null, K = kOf(0), told = false;
 const at = (t, f) => cues.push([now + t, f]);
+let started = 0;
 const begin = () => {
-  k = 0; live = 0; turn = null; run = false; act = 'lake'; cues = []; K = kOf(0);
+  started = now; told = false;
+  k = 0; live = 0; turn = null; run = false; act = 'start'; cues = []; K = kOf(0);
   fill(0, shoreSteps(0)); fill(1, []); sets[0].K = kOf(0); const t0 = now; sets[0].w = () => smooth(.4, 2.6, now - t0); sets[1].w = sets[2].w = () => 0; sets[2].K = 0;
-  U.uFin.value = 0; NU.uNum.value = 0; ghost.uG.value = ghost.uAcross.value = 0;
+  U.uFin.value = 0; NU.uNum.value = 0; gauge.uG.value = gauge.uRound.value = gauge.uStraight.value = 0; measured = 1e9; twoTone = 0; hold(''); sets[3].w = () => 0; sets[3].K = 0; sets[3].far = 1; slid = 1e9;
 };
 const double = secs => {
   const from = live, to = 1 - live, t0 = now, k0 = k; k++; live = to;
@@ -432,35 +455,46 @@ const double = secs => {
   bell(220 * [1, 9 / 8, 5 / 4, 3 / 2, 5 / 3, 2, 9 / 4, 5 / 2, 3, 10 / 3][k0], run ? .5 : 1); tone(55, 0, .22, secs * 1.4, 0, secs * .5);
 };
 const settled = () => {
-  if (k === 1 && !told) { told = true; tell('Two lights, and farther away. Together, exactly as bright.', 8); }
+  if (k === 1 && !told) { told = true; tell('Two lights, farther away. You still hold <b>π²/4</b>.', 8); }
   if (run && k < LAST) return double(Math.max(1.5, 3.4 - (k - 4) * .4));
   if (k === LAST) flatten();
 };
 const flatten = () => {
   act = 'unbend'; const t0 = now, K0 = kOf(LAST);
-  turn = { flat: true, t0, K0 }; at(1.5, () => tell('The lake is so wide that its shore is a straight line.', 7)); at(9, () => tell('Look along it: the lights stand at 1, 3, 5, 7, and on forever.', 8)); at(12, () => { act = 'line'; });
+  turn = { flat: true, t0, K0 }; at(1.5, () => tell('The lake is so wide that its shore is a straight line. No circle left.', 7.5)); at(9.5, () => tell('The lights stand 1, 3, 5, 7… steps away, on both sides. And you still hold <b>π²/4</b>.', 9)); at(13, () => { act = 'line'; });
 };
-const remember = () => {
-  act = 'memory'; const t0 = now; bell(220); bell(330, .5);
-  at(.8, () => tell('Here is the first lake again, with its one light straight across.', 7));
-  at(8.5, () => tell('Unroll its shore: exactly 2 steps. So straight across was 2/π.', 9));
-  at(19, () => tell('A light gives you 1 over its distance squared. So that one gave you <b>π²/4</b>.', 8));
-  at(28, () => tell('And what you hold has never changed.', 6)); at(33, () => { act = 'half'; });
-  memory = t0;
+const measure = () => {
+  act = 'measure'; measured = now; bell(220, .6);
+  at(.6, () => tell('All the way around this lake is 2 steps: 1 each way.', 7));
+  at(8, () => { bell(330, .5); tell('Straight across is that, divided by π. So it is in every circle.', 7.5); });
+  at(16, () => { bell(440, .5); hold('π²/4'); tell('A light gives you 1 ÷ distance². So this one gives you <b>π²/4</b>.', 8.5); });
+  at(20, () => { act = 'lake'; }); at(25, () => { if (k === 0 && !turn) tell('Touch it again, and watch that number.', 30); });
 };
-let memory = -1e6;
+const half = () => {
+  act = 'halving'; const t0 = now; bell(220); bell(330, .5); swing = { t0, from: yaw, to: -1.12, secs: 5 };
+  sets[live].w = s => (s < 0 ? 1 - smooth(0, 3, now - t0 - Math.min(Math.abs(s), 40) * .05) : 1);
+  tell('One side alone is half of that.', 5); at(5.5, () => { hold('π²/8'); tell('<b>1 + 1/9 + 1/25 + 1/49 + … = π²/8</b>', 9); }); at(9, () => { act = 'half'; });
+};
 const every = () => {
-  act = 'every'; const t0 = now; bell(220); bell(277.2, .5); bell(330, .5);
-  sets[live].w = s => (s < 0 ? 1 - smooth(0, 4, now - t0 - Math.min(Math.abs(s), 40) * .05) : 1);
-  sets[2].w = s => smooth(6, 9, now - t0 - Math.min(s, 40) * .09); sets[2].flash = now + 7;
-  tell('Now keep one side only. Look along it, to your right.', 5.5); at(6, () => tell('And light every number: <b>1 + 1/4 + 1/9 + 1/16 + …</b>', 9)); at(16.5, () => tell('Two thirds of that first light. <b>π²/6</b>, exactly.', 14)); at(26, () => { act = 'end'; });
+  act = 'filling'; const t0 = now; bell(220); bell(277.2, .5); hold('?');
+  sets[2].w = s => smooth(0, 3, now - t0 - .5 - Math.min(s, 40) * .09); sets[2].flash = now + 1.5;
+  tell('Now a light at every number. How much is that?', 9); at(6, () => { act = 'every'; });
 };
-const orbCalls = () => ['line', 'half', 'end'].includes(act);
-const lampsCall = () => act === 'lake' && !turn && !run && now > 3.2;
+const slide = () => {
+  act = 'sliding'; const t0 = now; slid = now; bell(220); bell(330, .5); bell(440, .3);
+  sets[3].w = s => smooth(0, 1.6, now - t0) * (1 - smooth(16, 18.5, now - t0));
+  tell('Slide a copy of the whole row twice as far away. Every light in it gives you a quarter as much.', 9);
+  at(9.5, () => { sets[2].flash = now; bell(440, .6); tell('It lands on 2, 4, 6, 8… So the even numbers give a quarter of everything.', 8); });
+  at(18, () => tell('Then the odd numbers give the other three quarters, and that is <b>π²/8</b>.', 8));
+  at(26.5, () => { hold('π²/6'); bell(220); bell(277.2, .5); bell(330, .5); tell('So everything is <b>1 + 1/4 + 1/9 + 1/16 + … = π²/6</b>', 16); }); at(34, () => { act = 'end'; });
+};
+const orbCalls = () => ['line', 'half', 'every', 'end'].includes(act);
+const lampsCall = () => (act === 'start' || act === 'lake') && !turn && !run && now - started > 3.2;
 const touch = what => {
   wake();
-  if (what === 'orb' && orbCalls()) { tell(''); if (act === 'line') remember(); else if (act === 'half') every(); else { tell('Touch the lighthouse.', 12); begin(); } return true; }
-  if (what === 'lamp' && lampsCall()) { if (k !== 1 || hush === Infinity || told) tell(''); if (k === 4) run = true; double(k < 4 ? 4.8 : 3.6); return true; }
+  if (what === 'orb' && orbCalls()) { tell(''); if (act === 'line') half(); else if (act === 'half') every(); else if (act === 'every') slide(); else { swing = { t0: now, from: yaw, to: -.43, secs: 4 }; tell('Touch the lighthouse.', 12); begin(); } return true; }
+  if (what === 'lamp' && lampsCall() && act === 'start') { measure(); return true; }
+  if (what === 'lamp' && lampsCall()) { tell(''); if (k === 4) run = true; double(k < 4 ? 4.8 : 3.6); return true; }
   return false;
 };
 
@@ -499,15 +533,22 @@ const step = dt => {
   let surge = 0; GU.uGo.value = 0;
   if (turn?.flat) { const e = smooth(0, 7, now - turn.t0); K = turn.K0 * (1 - e); sets[live].K = K; U.uFin.value = .6 * e; NU.uNum.value = smooth(6, 10, now - turn.t0); }
   else if (turn) { const x = (now - turn.t0) / turn.secs; K = kOf(turn.k0 + smooth(.08, .86, x)); GU.uGo.value = Math.min(1, x / .95); surge = Math.sin(Math.PI * Math.min(1, x)); if (x >= 1) { turn = null; K = kOf(k); gives.instanceCount = gifts.instanceCount = 0; settled(); } }
-  const m = now - memory;
-  ghost.uG.value = smooth(.5, 2.5, m) * (1 - smooth(29, 32, m)); ghost.uAcross.value = smooth(1.5, 3.5, m) * (1 - smooth(29, 32, m)); ghost.uGK.value = kOf(0) / STEP * (1 - smooth(8.5, 12.5, m) + smooth(17, 20, m));
-  if (act === 'lake' && memory > 0) memory = -1e6;
+  const m = now - measured, fade = 1 - U.uK.value / (kOf(0) / STEP), gone = Math.max(0, 1 - fade * 3);
+  gauge.uG.value = m >= 0 ? gone : 0; gauge.uRound.value = smooth(.8, 4.5, m); gauge.uStraight.value = smooth(8, 10.5, m);
+  steps.forEach(l => l.show(smooth(3, 4.5, m) * gone * (1 - .6 * smooth(9, 10, m)))); acrossLabel.show(smooth(9.5, 11, m) * gone);
+  // the globe's number: what it is, and under it what the lights standing there really add up to
+  holdsNow += ((held && now - heldAt > .5 ? 1 : 0) - holdsNow) * (1 - Math.exp(-dt * 4)); if (held && now - heldAt > .45) holds.say(held); else if (now - heldAt < .45) holdsNow *= Math.exp(-dt * 9);
+  holds.show(holdsNow); exact.say((total * FIRST).toFixed(3)); exact.show(gauge.uStraight.value > 0 || k > 0 || act === 'end' ? smooth(16.5, 18, m) * .6 : 0);
+  sets[3].far = 1 + smooth(2, 8.5, now - slid); twoTone += ((now - slid > 9.5 ? 1 : 0) - twoTone) * (1 - Math.exp(-dt * 1.5));
+  if (swing) { const e = smooth(0, swing.secs, now - swing.t0); if (down) swing = null; else { yaw = yawT = swing.from + (swing.to - swing.from) * e; if (e >= 1) swing = null; } }
   U.uK.value = K / STEP; U.uSurge.value += (surge - U.uSurge.value) * (1 - Math.exp(-dt * 6));
-  sets.forEach((set, i) => set.s.forEach((s, j) => { const o = (i * W + j) * 4, w = set.w(s); tex[o + 2] = w; if (w <= 0) return; const p = arc(s, set.K); tex[o] = p[0] * STEP; tex[o + 1] = p[1] * STEP; tex[o + 3] = set.flash + Math.min(j * .02, 1); }));
-  lampTex.needsUpdate = true; total = drawRing(); hear();
+  sets.forEach((set, i) => set.s.forEach((s, j) => { const o = (i * W + j) * 4, w = set.w(s); tex[o + 2] = w; if (w <= 0) return; const p = arc(s * (set.far || 1), set.K); tex[o] = p[0] * STEP; tex[o + 1] = p[1] * STEP; tex[o + 3] = set.flash + Math.min(j * .02, 1); }));
+  lampTex.needsUpdate = true; total = drawRing() + beyond(); hear();
   const ease = 1 - Math.exp(-dt * 2); U.uCall.value += ((lampsCall() ? 1 : 0) - U.uCall.value) * ease; U.uOrb.value += ((orbCalls() ? 1 : 0) - U.uOrb.value) * ease;
   over = down && down.far > 7 ? '' : mx < 0 ? '' : pick(mx, my, 22); wisp.style.transform = `translate(${mx}px,${my}px) scale(${over ? 1.7 : 1})`;
 };
+// once the shore is straight the row never ends: what the lights past the last one drawn would add (odd: 1/2048 a side, even: 1/4096)
+const beyond = () => (k < LAST ? 0 : (1 - K / kOf(LAST)) * ((sets[live].w(1023) + sets[live].w(-1023)) / 2048 + sets[2].w(2048) / 4096) / FIRST);
 let prev = 0, slow = 0, count = 0, auto = true;
 const frame = t => {
   if (!auto) return; requestAnimationFrame(frame);
@@ -515,10 +556,10 @@ const frame = t => {
   // if this machine cannot keep up, soften the picture a little instead of stuttering
   if (raw < .5 && now > 3) { slow += raw; if (++count === 50) { if (slow / 50 > .024 && ratio > .7) { ratio = Math.max(.7, ratio * .82); resize(); } slow = count = 0; } }
 };
-begin(); hush = 25;
+begin(); hush = 40;
 requestAnimationFrame(t => { prev = t; frame(t); });
 // for taking stills: stop the clock and move it by hand
-window.lights = { touch, pick, yaw: () => yaw, still() { auto = false; }, go(s) { for (let i = 0; i < s * 20; i++) step(.05); composer.render(); }, look(y, p) { yaw = yawT = y; pitch = pitchT = p; }, state: () => ({ now: +now.toFixed(2), k, act, total, words: words.classList.contains('gone') ? '' : words.textContent, over, lampsCall: lampsCall(), orb: orbCalls(), info: renderer.info.render }) };
+window.lights = { touch, pick, yaw: () => yaw, still() { auto = false; }, go(s) { for (let i = 0; i < s * 20; i++) step(.05); composer.render(); }, look(y, p) { yaw = yawT = y; pitch = pitchT = p; }, state: () => ({ now: +now.toFixed(2), k, act, total, held, words: words.classList.contains('gone') ? '' : words.textContent, over, lampsCall: lampsCall(), orb: orbCalls(), info: renderer.info.render }) };
 </script>
 </body>
 </html>
