@@ -1,6 +1,6 @@
 # The sieve of light on the Quest 3
 
-Dec 23, 2026. Status: waiting for Dalton's approval.
+Dec 23, 2026. Status: approved by Dalton on Dec 23, 2026, and built. Not yet tried on a real headset.
 
 ## Intent
 

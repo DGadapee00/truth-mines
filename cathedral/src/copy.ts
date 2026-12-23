@@ -83,3 +83,13 @@ export const intro = {
   gate: () => line('intro-gate', 'A cathedral of mathematics, built from the formal record. You will cross a threshold, choose a door, and earn ideas by doing them and then explaining them to Trurl.'),
   ready: () => line('intro-ready', 'Press begin to cross the threshold. You can look around the whole way; nothing turns your view for you.'),
 };
+
+/** The sieve of light. Drafts until Dalton has approved the wording. */
+export const sieve = {
+  look: () => line('sieve-look', 'Drag to look around. Touch a light.'),
+  lookVr: () => line('sieve-look-vr', 'Look around. Point at a light, and pull the trigger.'),
+  left: () => line('sieve-left', 'Something is calling, to your left.'),
+  right: () => line('sieve-right', 'Something is calling, to your right.'),
+  behind: () => line('sieve-behind', 'Something is calling, behind you.'),
+  who: () => line('sieve-who', 'Well, well. Who got there first?'),
+};

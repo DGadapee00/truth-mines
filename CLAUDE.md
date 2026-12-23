@@ -85,6 +85,11 @@ person approves it. Dalton Gadapee approved the number-theory rubrics, questions
 lines, and display forms on Oct 11, 2026. The Worker is not deployed; without it, finishing the doing
 earns that moment's ideas on the device. See `cathedral/README.md`, `HANDOFF.md`, and `worker/README.md`.
 
+The sieve of light is `cathedral/sieve.html` (`cathedral/src/sieve/`): the look Dalton approved on Dec 23, 2026 and the bar for
+what comes next. Its layout is `pipeline/sieve_light.py`, its rules `core/sieveLight.ts`. The headset look draws in about
+16 calls and 170k triangles; check `?look=headset` beside `?look=desk` after any change to either. The trial it came from stays
+in `prototypes/sieve-of-light.html`.
+
 ## Checks before a commit
 
 `npm run check` is the fast local gate: typecheck, lint, unit tests, pipeline tests, and the map
