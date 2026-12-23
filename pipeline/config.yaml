@@ -420,3 +420,18 @@ cathedral:
       first_idea: evth # checked: it rests on no idea on the map
       no_gate: Not built, and nothing on the map leads to it. A gate derived from its first idea would be empty, so the door would glow with nothing behind it.
       stretches: []
+
+# The sieve of light (pipeline/sieve_light.py): the numbers as pillars of light on dark water.
+# Places, heights, strands and notes are computed; only the constants and the look's colours are chosen here.
+sieve_light:
+  count: 100
+  beyond: 11            # the first prime whose own multiples up to `count` are all taken already; its square is shown past the edge
+  spacing: 2.6          # metres: number n stands sqrt(n) * spacing from the centre
+  height_per_ln: 1.75   # metres: a pillar is height_per_ln * ln(n) tall
+  seed_height: 0.55     # 1 has no strands: a point of light at this height
+  base_hz: 55           # n sounds the nth harmonic of this note
+  wave_speed: 7.5       # metres a second: how fast a touch spreads
+  roam_radius: 24       # metres: how far from the centre a visitor can go
+  start: { radius: 11.2, bearing_deg: 141 }  # a clearing with 2, 3, 5 and 7 in view
+  colours: { 2: "#4f9dff", 3: "#ffb347", 5: "#ff5f8f", 7: "#9b7bff", 11: "#3fe0c5", 13: "#ff8a5c" }
+  other_colours: { hue: 0.52, hue_per_prime: 0.0618, saturation: 0.55, lightness: 0.74 }

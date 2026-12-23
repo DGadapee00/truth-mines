@@ -1,0 +1,126 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://truth-mines/schemas/sieve-light.schema.json",
+  "title": "sieve-light.json",
+  "description": "Built by pipeline/sieve_light.py. Mirrors core/sieveLight.ts (SieveLightFile).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "conventions",
+    "count",
+    "beyond",
+    "base_hz",
+    "wave_speed",
+    "roam_radius",
+    "start",
+    "colours",
+    "numbers"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "conventions": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "count": {
+      "type": "integer",
+      "minimum": 2
+    },
+    "beyond": {
+      "type": "integer",
+      "minimum": 4
+    },
+    "base_hz": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "wave_speed": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "roam_radius": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "start": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "pos",
+        "yaw"
+      ],
+      "properties": {
+        "pos": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "type": "number"
+          }
+        },
+        "yaw": {
+          "type": "number"
+        }
+      }
+    },
+    "colours": {
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[0-9]+$"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^#[0-9a-f]{6}$"
+      }
+    },
+    "numbers": {
+      "type": "array",
+      "minItems": 3,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "n",
+          "pos",
+          "height",
+          "factors",
+          "hz"
+        ],
+        "properties": {
+          "n": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "pos": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": {
+              "type": "number"
+            }
+          },
+          "height": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "factors": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 2
+            }
+          },
+          "hz": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          }
+        }
+      }
+    }
+  }
+}
