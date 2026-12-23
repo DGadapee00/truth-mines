@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<!-- THROWAWAY SPIKE. It answers one question: can the sieve be beautiful? Desktop only, no tests, not part of the app.
+     Everything shown is computed here: strands are real prime factors, a pillar's height is ln n, its place is
+     the square-root spiral (r = c*sqrt(n), angle = 2*pi*sqrt(n)), and its note is the nth harmonic of 55 Hz. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sieve of light</title>
+<meta name="claude:search" content="An interactive 3D scene of the sieve of Eratosthenes. The numbers 1 to 100 stand as pillars of woven light on dark water; touching one rings a note and dissolves its multiples into sparks until only the primes remain. Dark, luminous, with generated sound.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/cormorant-garamond@5.2.5/300.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/marcellus@5.3.1/400.css">
+<script type="importmap">{"imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.172.0/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.172.0/examples/jsm/"}}</script>
+<style>
+html,body{height:100%;margin:0;background:#02040d;color:#dfe8ff;color-scheme:dark;overflow:hidden}
+body{font:300 21px/1.4 "Cormorant Garamond",Georgia,serif}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none}
+body.mouse canvas{cursor:none}
+#wisp{position:fixed;left:0;top:0;width:44px;height:44px;margin:-22px;border-radius:50%;pointer-events:none;opacity:0;
+  background:radial-gradient(circle,#fff 0,#cfe0ffcc 7%,#8fb2ff44 22%,transparent 62%);mix-blend-mode:screen}
+body.mouse #wisp{opacity:.85}
+#say{position:fixed;left:16px;right:16px;bottom:7vh;text-align:center;pointer-events:none;opacity:1;transition:opacity 2.5s;text-shadow:0 0 18px #02040d,0 0 6px #02040d}
+#say.gone{opacity:0}
+</style>
+</head>
+<body>
+<canvas id="c" tabindex="0" aria-label="Pillars of light for the numbers 1 to 100. Press Enter to touch the one that is calling."></canvas>
+<div id="wisp"></div>
+<div id="say">Drag to look around. Touch a light.</div>
+<script type="module">
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+
+/* ---------- the numbers ---------- */
+const N = 100, C = 2.6, WAVE = 7.5;
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const factor = n => { const f = []; for (let p = 2; n > 1; p++) while (n % p === 0) { f.push(p); n /= p; } return f; };
+const F = Array.from({ length: N + 1 }, (_, n) => (n < 2 ? [] : factor(n)));
+const PX = [], PZ = [], H = [];
+for (let n = 0; n <= N; n++) {
+  const q = Math.sqrt(n), a = 2 * Math.PI * q;
+  PX[n] = C * q * Math.cos(a); PZ[n] = C * q * Math.sin(a);
+  H[n] = n < 2 ? 0.55 : 1.75 * Math.log(n);
+}
+const named = { 2: '#4f9dff', 3: '#ffb347', 5: '#ff5f8f', 7: '#9b7bff', 11: '#3fe0c5', 13: '#ff8a5c' };
+const colour = p => {
+  if (named[p]) return new THREE.Color(named[p]);
+  return new THREE.Color().setHSL((0.52 + p * 0.0618) % 1, 0.55, 0.74);
+};
+let seed = 7;
+const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+
+/* ---------- live state, read by every shader ---------- */
+const state = new Float32Array(128 * 2 * 4);
+const FAR = 1e6;
+const S = (n, i, v) => { state[n * 4 + i] = v; };           // 0 birth, 1 death, 2 glow, 3 flash time
+const G = (n, i) => state[n * 4 + i];
+for (let n = 0; n <= N; n++) {
+  S(n, 1, FAR); S(n, 3, -FAR);
+  const o = (128 + n) * 4; state[o] = PX[n]; state[o + 1] = PZ[n]; state[o + 2] = H[n]; state[o + 3] = 0; // 3 = calling
+}
+const stateTex = new THREE.DataTexture(state, 128, 2, THREE.RGBAFormat, THREE.FloatType);
+stateTex.needsUpdate = true;
+const R = 6;
+const U = {
+  uS: { value: stateTex }, uT: { value: 0 }, uFin: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) }, uCalm: { value: calm ? 0 : 1 },
+  uRip: { value: Array.from({ length: R }, () => new THREE.Vector4(0, 0, -FAR, 0)) },
+  uRipC: { value: Array.from({ length: R }, () => new THREE.Color(0, 0, 0)) },
+};
+
+const COMMON = /* glsl */`
+precision highp float; precision highp sampler2D;
+uniform sampler2D uS; uniform float uT,uFin,uCalm; uniform vec2 uRes;
+vec4 st(float n){return texelFetch(uS,ivec2(int(n+.5),0),0);}
+vec4 pl(float n){return texelFetch(uS,ivec2(int(n+.5),1),0);}
+float h1(float x){return fract(sin(x*127.1)*43758.5453);}
+float grown(float n){float g=clamp((uT-st(n).x)/3.2,0.,1.);return 1.-pow(1.-g,4.);}
+// one point on one filament: t up the pillar, s of c strands, a filament phase and spread
+vec3 weave(float n,float t,float s,float c,float ph,float sp){
+  vec4 p=pl(n);float T=uT*uCalm;float prime=step(c,1.5);
+  float hh=p.z*(1.+uFin*prime*(1.1+.5*h1(n)));
+  float girth=.5+.085*p.z;
+  float foot=smoothstep(0.,.16,t);
+  float R=step(1.5,c)*(.1+.05*c)*girth*(.25+.75*foot)*(1.-.35*smoothstep(.55,.95,t));
+  float a=6.2832*s/c+t*(3.+p.z*.75)+T*.16+n;
+  float r=girth*sp*(.05+.12*foot*sin(3.1416*min(t*1.05,1.))+prime*.05);
+  float b=ph*6.2832+t*(5.-prime*2.)*(.7+.6*h1(ph+n))-T*.12;
+  float crown=pow(t,5.)*(.18+.62*sp)*girth*(1.+.12*sin(T*.7+ph*9.+n));
+  vec2 q=R*vec2(cos(a),sin(a))+(r+crown)*vec2(cos(b),sin(b));
+  q+=.05*t*t*p.z*.35*vec2(sin(T*.42+n*1.7),cos(T*.36+n*2.3));
+  float y=t*hh-pow(t,9.)*(.1+.5*sp)*girth*.8;
+  return vec3(p.x+q.x,y*grown(n)+.015,p.y+q.y);
+}
+float fray(float t,float ph){return (1.-t)*.62+h1(ph*3.7)*.38;}   // when, in the dissolve, this bit lets go
+const float DIS=2.6;
+`;
+const RIPPLES = /* glsl */`
+uniform vec4 uRip[${R}]; uniform vec3 uRipC[${R}];
+float ring(vec2 p,int i,out float d){d=distance(p,uRip[i].xy);float a=uT-uRip[i].z;if(a<0.||a>9.)return 0.;
+  float x=d-a*${WAVE.toFixed(1)};return exp(-x*x*1.6)*exp(-a*.32)*uRip[i].w;}
+`;
+const SKY = /* glsl */`
+float hh3(vec3 p){p=fract(p*.3183+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
+float ns(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);
+ return mix(mix(mix(hh3(i),hh3(i+vec3(1,0,0)),f.x),mix(hh3(i+vec3(0,1,0)),hh3(i+vec3(1,1,0)),f.x),f.y),
+ mix(mix(hh3(i+vec3(0,0,1)),hh3(i+vec3(1,0,1)),f.x),mix(hh3(i+vec3(0,1,1)),hh3(i+vec3(1,1,1)),f.x),f.y),f.z);}
+float fbm(vec3 p){float a=.5,s=0.;for(int i=0;i<OCT;i++){s+=a*ns(p);p=p*2.03+7.1;a*=.5;}return s;}
+float band(vec3 d){float x=dot(d,normalize(vec3(.35,.8,-.5)))-.25;return exp(-x*x*7.);}
+vec3 sky(vec3 d){
+  float y=max(d.y,0.);
+  vec3 c=mix(vec3(.006,.015,.05),vec3(.0025,.004,.016),pow(y,.5));
+  vec3 w=d*2.1+vec3(uT*.004*uCalm,0,0);float w1=fbm(w);float f=fbm(w*1.3+w1*2.2+3.);
+  float m=smoothstep(.3,.95,f)*(.3+1.5*band(d));
+  c+=m*mix(vec3(.02,.05,.16),vec3(.13,.04,.16),smoothstep(.25,.75,w1))*(1.+uFin*1.4);
+  c+=pow(max(1.-y,0.),14.)*vec3(.008,.028,.07)*(1.+uFin);
+  return c;}
+`;
+const add = { transparent: true, depthWrite: false, depthTest: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor };
+const scene = new THREE.Scene();
+const put = (geo, mat, order) => { const m = new THREE.Mesh(geo, mat); m.frustumCulled = false; m.renderOrder = order; scene.add(m); return m; };
+
+/* ---------- sky and water ---------- */
+put(new THREE.SphereGeometry(300, 48, 32), new THREE.ShaderMaterial({
+  uniforms: U, side: THREE.BackSide, depthWrite: false, depthTest: false, defines: { OCT: 5 },
+  vertexShader: `varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+  fragmentShader: COMMON + SKY + `varying vec3 d;
+  float stars(vec3 v,float k){vec3 p=v*k,i=floor(p),f=fract(p)-.5;float r=hh3(i+3.);vec3 o=(vec3(hh3(i+11.),hh3(i+23.),hh3(i+37.))-.5)*.6;
+    float s=step(.93,r)*exp(-dot(f-o,f-o)*220.);return s*(.5+.5*sin(uT*uCalm*(.5+r*2.)+r*90.))*(.3+r);}
+  void main(){vec3 v=normalize(d);vec3 c=sky(v);float up=smoothstep(.0,.25,v.y);
+   c+=up*(stars(v,46.)*vec3(.75,.85,1.)+stars(v,90.)*vec3(.6,.68,.9)+stars(v,150.)*vec3(.4,.45,.7)*(.4+band(v)));gl_FragColor=vec4(c,1.);}`,
+}), 0);
+
+put(new THREE.CircleGeometry(280, 96).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
+  uniforms: U, depthWrite: false, depthTest: false, defines: { OCT: 3 },
+  vertexShader: `varying vec3 w;void main(){w=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+  fragmentShader: COMMON + SKY + RIPPLES + `varying vec3 w;
+  void main(){vec3 v=normalize(w-cameraPosition);float dist=length(w-cameraPosition);float T=uT*uCalm;
+   vec2 q=w.xz;vec2 g=vec2(ns(vec3(q*1.1,T*.22))-.5,ns(vec3(q*1.1+31.,T*.22))-.5)*.05
+     +vec2(ns(vec3(q*4.,T*.5))-.5,ns(vec3(q*4.+9.,T*.5))-.5)*.022;
+   vec3 lit=vec3(0.);
+   for(int i=0;i<${R};i++){float d;float r=ring(q,i,d);vec2 dir=(q-uRip[i].xy)/max(d,.01);
+     g+=dir*r*.2*sin((d-(uT-uRip[i].z)*${WAVE.toFixed(1)})*5.);lit+=uRipC[i]*r*.16*(.6+.4*sin(d*9.));}
+   g*=exp(-dist*.02);
+   vec3 n=normalize(vec3(g.x,1.,g.y));vec3 r=reflect(v,n);r.y=abs(r.y);
+   float fr=.06+.94*pow(1.-max(dot(-v,n),0.),4.);
+   vec3 c=vec3(.0015,.004,.012)+sky(normalize(r))*fr*.95+lit;
+   c=mix(c,sky(normalize(vec3(v.x,.001,v.z))),1.-exp(-dist*dist*.00012));
+   gl_FragColor=vec4(c,1.);}`,
+}), 1);
+
+/* ---------- filaments: every pillar and its reflection ---------- */
+const SEG = 56, FIL = [];
+for (let n = 2; n <= N; n++) {
+  const f = F[n], per = f.length === 1 ? 40 : Math.max(8, Math.round(40 / f.length));
+  f.forEach((p, s) => { const c = colour(p); for (let k = 0; k < per; k++) FIL.push([n, s, f.length, rnd(), Math.pow(rnd(), .8), c.r, c.g, c.b]); });
+}
+const fgeo = new THREE.InstancedBufferGeometry();
+{
+  const v = [], ix = [];
+  for (let i = 0; i <= SEG; i++) v.push(i / SEG, -1, 0, i / SEG, 1, 0);
+  for (let i = 0; i < SEG; i++) ix.push(2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 1, 2 * i + 3, 2 * i + 2);
+  fgeo.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); fgeo.setIndex(ix);
+  fgeo.setAttribute('a', new THREE.InstancedBufferAttribute(new Float32Array(FIL.flatMap(f => f.slice(0, 4))), 4));
+  fgeo.setAttribute('b', new THREE.InstancedBufferAttribute(new Float32Array(FIL.flatMap(f => f.slice(4))), 4));
+  fgeo.instanceCount = FIL.length;
+}
+const filament = mirror => new THREE.ShaderMaterial({
+  ...add, side: THREE.DoubleSide, uniforms: U, defines: { MIRROR: mirror },
+  vertexShader: COMMON + RIPPLES + `attribute vec4 a,b;varying vec3 vC;varying float vT,vE,vF,vP,vA;
+  vec3 at(float t){vec3 p=weave(a.x,t,a.y,a.z,a.w,b.x);
+   #if MIRROR
+    float T=uT*uCalm;p.x+=.06*sin(p.y*7.+T*1.3+p.z)*min(p.y,1.);p.z+=.05*sin(p.y*9.-T*1.1+p.x)*min(p.y,1.);
+    for(int i=0;i<${R};i++){float d;float r=ring(p.xz,i,d);p.x+=r*.35*sin(p.y*6.+d*4.);}
+    p.y=-p.y;
+   #endif
+   return p;}
+  void main(){float t=position.x;vec4 s=st(a.x);vec4 L=pl(a.x);
+   vec3 p=at(t),q=at(min(t+.012,1.012));
+   vec4 c0=projectionMatrix*viewMatrix*vec4(p,1.),c1=projectionMatrix*viewMatrix*vec4(q,1.);
+   vec2 asp=vec2(uRes.x/uRes.y,1.);vec2 d=c1.xy/max(c1.w,.01)*asp-c0.xy/max(c0.w,.01)*asp;d=length(d)>1e-6?normalize(d):vec2(0,1);
+   float px=2./uRes.y;float want=.0058*projectionMatrix[1][1]/max(c0.w,.05);float w=max(want,px*.9);
+   c0.xy+=vec2(-d.y,d.x)/asp*position.y*w*c0.w;gl_Position=c0;
+   float prime=step(a.z,1.5);float dist=c0.w;
+   float T=uT*uCalm;float pulse=pow(.5+.5*sin(t*9.-T*1.1+a.w*50.),10.);
+   float fl=exp(-max(uT-s.w,0.)*1.3)*step(s.w,uT);
+   float e=.2+.32*t*t+.55*pulse+.5*exp(-t*14.);
+   e*=1.+s.z*2.2+L.w*(.6+.5*sin(uT*2.2))+fl*2.6+uFin*prime*(.25+.75*smoothstep(4.,16.,dist));
+   e*=mix(.5,1.,smoothstep(1.,9.,dist));
+   e*=mix(.55,1.,b.x)*min(want/w,1.)*exp(-max(dist-6.,0.)*.022);
+   vA=e*smoothstep(0.,.25,(uT-s.x));
+   vC=mix(b.yzw,vec3(1.),min(.12+.5*pulse*t+fl*.25+uFin*prime*.12*t,.7));
+   vT=t;vE=position.y;vF=a.w;vP=(uT-s.y)/DIS;}`,
+  fragmentShader: COMMON + `varying vec3 vC;varying float vT,vE,vF,vP,vA;
+  void main(){float edge=1.-vE*vE;float e=vA*edge*smoothstep(1.,.88,vT);
+   float k=fray(vT,vF);float gone=smoothstep(k-.02,k+.02,vP);float hot=smoothstep(k-.16,k,vP)*step(0.,vP);
+   vec3 c=mix(vC,vec3(1.,.95,.88),hot*.4)*e*(1.+hot*2.6)*(1.-gone);
+   #if MIRROR
+    c*=.42*exp(-vT*1.1);
+   #endif
+   gl_FragColor=vec4(c,1.);}`,
+});
+put(fgeo, filament(1), 2);
+put(fgeo, filament(0), 5);
+
+/* ---------- pools of light at each foot; an ember is left where a number fell ---------- */
+const quad = () => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); return g; };
+const mix = n => { const c = new THREE.Color(0, 0, 0); if (n < 2) return new THREE.Color('#fff0d0'); F[n].forEach(p => c.add(colour(p))); return c.multiplyScalar(1 / F[n].length); };
+const perN = quad(), ids = [], cols = [];
+for (let n = 1; n <= N; n++) { ids.push(n); const c = mix(n); cols.push(c.r, c.g, c.b); }
+perN.setAttribute('n', new THREE.InstancedBufferAttribute(new Float32Array(ids), 1));
+perN.setAttribute('col', new THREE.InstancedBufferAttribute(new Float32Array(cols), 3));
+perN.instanceCount = N;
+put(perN, new THREE.ShaderMaterial({
+  ...add, side: THREE.DoubleSide, uniforms: U,
+  vertexShader: COMMON + `attribute float n;attribute vec3 col;varying vec2 u;varying vec3 vC;varying float vL,vB,vH;
+  void main(){u=position.xy;vec4 s=st(n),p=pl(n);float r=1.9+p.z*.2;vC=col;vB=p.w;
+   vL=grown(n)*(1.-smoothstep(.3,1.3,(uT-s.y)/DIS))*(1.+s.z*1.4+2.5*exp(-max(uT-s.w,0.)*1.2)*step(s.w,uT)+uFin);
+   vH=smoothstep(.6,1.6,(uT-s.y)/DIS)*(1.-.5*uFin);
+   vec4 q=viewMatrix*vec4(p.x+u.x*r,.01,p.y+u.y*r,1.);vL*=exp(q.z*.03);gl_Position=projectionMatrix*q;}`,
+  fragmentShader: COMMON + `varying vec2 u;varying vec3 vC;varying float vL,vB,vH;
+  void main(){float d=length(u);float f=max(1.-d,0.);float e=vL*(.13*f*f*f+.35*exp(-d*d*180.));
+   e+=vB*f*.5*pow(.5+.5*sin(d*17.-uT*2.2),14.);
+   gl_FragColor=vec4(vC*e+vC*vH*(.16*exp(-d*d*900.)+.012*f*f),1.);}`,
+}), 3);
+
+/* ---------- the thread that keeps the numbers in order ---------- */
+{
+  const v = [], ix = [], M = 2600;
+  for (let i = 0; i <= M; i++) { const n = 1 + (N - 1) * i / M, q = Math.sqrt(n), a = 2 * Math.PI * q; for (const e of [-1, 1]) v.push((C * q + e * .035) * Math.cos(a), n, (C * q + e * .035) * Math.sin(a)); }
+  for (let i = 0; i < M; i++) ix.push(2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 1, 2 * i + 3, 2 * i + 2);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setIndex(ix);
+  put(g, new THREE.ShaderMaterial({
+    ...add, side: THREE.DoubleSide, uniforms: U,
+    vertexShader: COMMON + `varying float n,z;void main(){n=position.y;vec4 q=viewMatrix*vec4(position.x,.012,position.z,1.);z=-q.z;gl_Position=projectionMatrix*q;}`,
+    fragmentShader: COMMON + `varying float n,z;void main(){float b=st(max(floor(n),1.)).x;float on=smoothstep(0.,.8,uT-b);
+      float p=pow(.5+.5*sin(sqrt(n)*6.2832-uT*uCalm*.8),16.);gl_FragColor=vec4(vec3(.25,.42,.8)*on*(.07+.3*p)*exp(-z*.05),1.);}`,
+  }), 3);
+}
+
+/* ---------- sparks: what a dissolving pillar becomes ---------- */
+{
+  const a = [], b = [], c = [];
+  for (let n = 2; n <= N; n++) if (F[n].length > 1) {
+    const f = F[n];
+    for (let k = 0; k < 620; k++) { const s = k % f.length, col = colour(f[s]); a.push(n, s, f.length, rnd()); b.push(rnd(), rnd(), rnd()); c.push(col.r, col.g, col.b); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(b, 3));
+  g.setAttribute('a', new THREE.Float32BufferAttribute(a, 4)); g.setAttribute('col', new THREE.Float32BufferAttribute(c, 3));
+  const m = new THREE.Points(g, new THREE.ShaderMaterial({
+    ...add, uniforms: U,
+    vertexShader: COMMON + `attribute vec4 a;attribute vec3 col;varying vec3 vC;
+    void main(){vec4 s=st(a.x);float t=a.w,ph=position.x,k=position.y,j=position.z;
+     float age=uT-(s.y+fray(t,ph)*DIS);float life=3.+7.*k*k;
+     if(age<0.||age>life){gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=0.;return;}
+     vec3 p=weave(a.x,t,a.y,a.z,ph,sqrt(j));vec4 b=pl(a.x);
+     float A=1.-exp(-age*.55);vec2 o=normalize(p.xz-b.xy+vec2(.001));
+     p.xz+=o*A*(.25+1.5*k);p.y+=A*(.2+2.4*j*j)+age*.1*j;
+     p+=A*.75*vec3(sin(p.y*1.3+age*.5+ph*6.),.55*sin(p.x*1.1+age*.6+k*5.),cos(p.y*1.1-age*.45+j*6.));
+     p.y=abs(p.y)+.02;
+     vec4 q=viewMatrix*vec4(p,1.);gl_Position=projectionMatrix*q;
+     float fade=1.-age/life;float tw=.55+.45*sin(age*(3.+9.*h1(ph))+k*40.);
+     float sz=(.013+.034*j*j*j)*(.5+.5*fade)*projectionMatrix[1][1]*uRes.y*.5/max(-q.z,.3);
+     gl_PointSize=clamp(sz*2.6,1.6,26.);
+     float dim=min(sz*2.6/1.6,1.);
+     vC=mix(col,vec3(1.,.96,.9),.75*exp(-age*1.6)+.12)*fade*fade*tw*dim*(.8+4.5*exp(-age*1.8))*exp(q.z*.018);}`,
+    fragmentShader: `varying vec3 vC;void main(){vec2 u=gl_PointCoord*2.-1.;float d=dot(u,u);gl_FragColor=vec4(vC*max(exp(-d*5.)-.0067,0.)*1.2,1.);}`,
+  }));
+  m.frustumCulled = false; m.renderOrder = 6; scene.add(m);
+}
+
+/* ---------- drifting dust, so the air has depth ---------- */
+{
+  const p = []; for (let i = 0; i < 2600; i++) { const r = 34 * Math.sqrt(rnd()), a = rnd() * 6.2832; p.push(r * Math.cos(a), .1 + 11 * rnd() * rnd(), r * Math.sin(a)); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+  const m = new THREE.Points(g, new THREE.ShaderMaterial({
+    ...add, uniforms: U,
+    vertexShader: COMMON + `varying float e;void main(){vec3 p=position;float T=uT*uCalm;p+=.5*vec3(sin(T*.11+p.y*2.),.5*sin(T*.13+p.x),cos(T*.09+p.y*1.7));
+     vec4 q=viewMatrix*vec4(p,1.);gl_Position=projectionMatrix*q;float s=.012*projectionMatrix[1][1]*uRes.y*.5/max(-q.z,.4);
+     gl_PointSize=clamp(s*2.,1.5,9.);e=min(s*2./1.5,1.)*(.12+.1*sin(T*.8+p.x*9.))*smoothstep(0.,6.,uT)*smoothstep(.4,1.6,-q.z);}`,
+    fragmentShader: `varying float e;void main(){vec2 u=gl_PointCoord*2.-1.;gl_FragColor=vec4(vec3(.5,.68,1.)*e*exp(-dot(u,u)*4.),1.);}`,
+  }));
+  m.frustumCulled = false; m.renderOrder = 4; scene.add(m);
+}
+
+/* ---------- numerals, and the seed of light that is 1 ---------- */
+const atlas = document.createElement('canvas'); atlas.width = atlas.height = 2048;
+const atlasTex = new THREE.CanvasTexture(atlas); atlasTex.anisotropy = 4;
+const drawAtlas = () => {
+  const x = atlas.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, 2048, 2048); x.fillStyle = '#fff';
+  x.font = '400 96px Marcellus, Georgia, serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  for (let n = 1; n <= N; n++) x.fillText(n, ((n - 1) % 10 + .5) * 204.8, (Math.floor((n - 1) / 10) + .5) * 204.8);
+  atlasTex.needsUpdate = true;
+};
+drawAtlas();
+document.fonts?.load('400 96px Marcellus', '0123456789').then(drawAtlas).catch(() => {});
+put(perN, new THREE.ShaderMaterial({
+  ...add, uniforms: { ...U, uA: { value: atlasTex } },
+  vertexShader: COMMON + `attribute float n;attribute vec3 col;varying vec2 u;varying vec3 vC;
+  void main(){vec4 s=st(n),p=pl(n);float hh=p.z*(1.+uFin*step(1.5,n)*(1.1+.5*h1(n)));
+   vec4 q=viewMatrix*vec4(p.x,hh*grown(n)+.42+.03*p.z,p.y,1.);float d=-q.z;
+   float big=max(.42,d*.036)*(1.+.25*s.z);q.xy+=position.xy*big;gl_Position=projectionMatrix*q;
+   float e=.5*smoothstep(15.,5.,d)*smoothstep(1.2,2.6,d);e=max(e,max(s.z,p.w*.75));e*=smoothstep(2.,3.4,uT-s.x)*(1.-smoothstep(0.,.5,(uT-s.y)/DIS))*(1.-uFin*step(n,1.5)*.0);
+   vC=mix(col,vec3(1.),.6)*e*1.05;vec2 c=vec2(mod(n-1.,10.),floor((n-1.)/10.));vec2 k=position.xy*.5+.5;
+   u=vec2((c.x+k.x)/10.,1.-(c.y+1.-k.y)/10.);}`,
+  fragmentShader: `uniform sampler2D uA;varying vec2 u;varying vec3 vC;void main(){gl_FragColor=vec4(vC*texture2D(uA,u).r,1.);}`,
+}), 7);
+{
+  const g = quad(); g.setAttribute('n', new THREE.InstancedBufferAttribute(new Float32Array([1, -1]), 1)); g.instanceCount = 2;
+  put(g, new THREE.ShaderMaterial({
+    ...add, uniforms: U,
+    vertexShader: COMMON + `attribute float n;varying vec2 u;varying float e;void main(){u=position.xy;vec4 s=st(1.),p=pl(1.);
+     vec4 q=viewMatrix*vec4(p.x,n*(.5+.05*sin(uT*uCalm*.8)),p.y,1.);q.xy+=u*1.1;gl_Position=projectionMatrix*q;
+     e=(1.+s.z*1.2+p.w*(.8+.6*sin(uT*2.))+4.*exp(-max(uT-s.w,0.)*1.2)*step(s.w,uT))*smoothstep(0.,1.5,uT-s.x)*(n<0.?.3:1.);}`,
+    fragmentShader: `varying vec2 u;varying float e;void main(){float d=length(u);float f=max(1.-d,0.);gl_FragColor=vec4(vec3(1.,.9,.72)*e*(1.6*exp(-d*d*420.)+.16*exp(-d*d*28.)+.05*f*f),1.);}`,
+  }), 6);
+}
+
+/* ---------- camera and picture ---------- */
+const canvas = document.getElementById('c');
+let renderer;
+try { renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); }
+catch { document.getElementById('say').textContent = 'This scene needs WebGL, and this browser has it switched off.'; throw new Error('no WebGL'); }
+const cam = new THREE.PerspectiveCamera(58, 1, .05, 700);
+const CA = 141 * Math.PI / 180, CR = 11.2;   // a clearing where 2, 3, 5 and 7 are all in view
+const eye = new THREE.Vector3(CR * Math.cos(CA), 2.5, CR * Math.sin(CA)), goal = eye.clone();
+let yaw = Math.atan2(-eye.x, -eye.z), pitch = .13, yawT = yaw, pitchT = pitch;
+const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 });
+const composer = new EffectComposer(renderer, target);
+composer.addPass(new RenderPass(scene, cam));
+const bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), .62, .72, .32); composer.addPass(bloom);
+const grade = new ShaderPass({
+  uniforms: { tDiffuse: { value: null }, t: { value: 0 }, open: { value: 0 } },
+  vertexShader: `varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}`,
+  fragmentShader: `uniform sampler2D tDiffuse;uniform float t,open;varying vec2 u;
+  vec3 aces(vec3 x){return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
+  float h(vec2 p){return fract(sin(dot(p,vec2(12.98,78.23)))*43758.54);}
+  void main(){vec3 c=texture2D(tDiffuse,u).rgb;vec2 q=u-.5;c*=1.-dot(q,q)*.75;c=aces(c*1.35)*open;
+   c=pow(c,vec3(1./2.2));c+=(h(gl_FragCoord.xy+fract(t)*91.)-.5)*.014;gl_FragColor=vec4(c,1.);}`,
+}); composer.addPass(grade);
+let ratio = Math.min(devicePixelRatio || 1, 1.75);
+const resize = () => {
+  const w = innerWidth, h = innerHeight; cam.aspect = w / h; cam.fov = w < h ? 74 : 58; cam.updateProjectionMatrix();
+  renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); composer.setPixelRatio(ratio); composer.setSize(w, h); U.uRes.value.set(w * ratio, h * ratio);
+};
+addEventListener('resize', resize); resize();
+
+/* ---------- sound: every note is a harmonic of one low A ---------- */
+let ac, dry, wet, chord;
+const wake = () => {
+  if (ac) { if (ac.state === 'suspended') ac.resume().catch(() => {}); return; }
+  const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+  ac = new AC(); const out = ac.createDynamicsCompressor(); out.threshold.value = -16; out.ratio.value = 5; out.connect(ac.destination);
+  dry = ac.createGain(); dry.gain.value = .55; dry.connect(out);
+  const len = ac.sampleRate * 5.5, ir = ac.createBuffer(2, len, ac.sampleRate);
+  for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); let lp = 0; for (let i = 0; i < len; i++) { const x = i / len; lp += ((Math.random() * 2 - 1) - lp) * (.75 - .6 * x); d[i] = lp * Math.pow(1 - x, 3.2); } }
+  const cv = ac.createConvolver(); cv.buffer = ir; wet = ac.createGain(); wet.gain.value = .95; wet.connect(cv); cv.connect(out);
+  // the water's own hum
+  const hum = ac.createGain(); hum.gain.value = 0; hum.gain.linearRampToValueAtTime(.05, ac.currentTime + 6); hum.connect(dry); hum.connect(wet);
+  [[55, 1], [55.15, .8], [110, .45], [164.8, .16]].forEach(([f, g]) => { const o = ac.createOscillator(), a = ac.createGain(); o.frequency.value = f; a.gain.value = g; o.connect(a); a.connect(hum); o.start(); });
+};
+const tone = (f, at, vol, dur, n, attack = .006) => {
+  if (f > 9000) return;
+  const o = ac.createOscillator(), g = ac.createGain(), p = ac.createStereoPanner ? ac.createStereoPanner() : ac.createGain();
+  o.frequency.value = f; g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(vol, at + attack); g.gain.exponentialRampToValueAtTime(1e-5, at + dur);
+  if (p.pan) { const dx = PX[n] - eye.x, dz = PZ[n] - eye.z; p.pan.value = .8 * -Math.sin(Math.atan2(dx, dz) - yaw); }
+  o.connect(g); g.connect(p); p.connect(dry); p.connect(wet); o.start(at); o.stop(at + dur + .05);
+};
+const bell = n => { if (!ac) return; const t = ac.currentTime + .01, f = 110 * n; [[1, .2, 5], [1.003, .12, 5], [2, .09, 3.4], [3, .06, 2.4], [5, .025, 1.5], [8, .012, .8]].forEach(([k, v, d]) => tone(f * k, t, v / Math.pow(n, .35), d, n)); };
+const fall = (n, delay) => { if (!ac) return; const t = ac.currentTime + delay, v = .05 / Math.pow(n, .22); tone(55 * n, t, v, 2.4, n, .012); tone(110 * n, t, v * .3, 1.1, n); };
+const sing = on => {
+  if (!ac) return;
+  if (!on) { if (chord) { const c = chord; chord = null; c.gain.cancelScheduledValues(ac.currentTime); c.gain.setTargetAtTime(0, ac.currentTime, .8); setTimeout(() => c.disconnect(), 6000); } return; }
+  chord = ac.createGain(); chord.gain.value = 0; chord.gain.linearRampToValueAtTime(.34, ac.currentTime + 7); chord.connect(dry); chord.connect(wet);
+  for (let p = 2, i = 0; p <= N; p++) if (F[p].length === 1) {
+    const o = ac.createOscillator(), g = ac.createGain(), l = ac.createOscillator(), d = ac.createGain(), v = .3 / Math.pow(p, .72);
+    o.frequency.value = 55 * p; g.gain.value = v; l.frequency.value = .05 + .017 * (i++ % 7); d.gain.value = v * .7; l.connect(d); d.connect(g.gain); o.connect(g); g.connect(chord); o.start(); l.start();
+  }
+};
+
+/* ---------- the sieve ---------- */
+let now = 0, rip = 0, quiet = 0, finAt = FAR, call = 0, struck = new Set();
+const standing = n => G(n, 1) >= FAR;
+const born = n => now - G(n, 0) > 2;
+const begin = first => {
+  struck = new Set(); finAt = FAR; quiet = now + (first ? 8.5 : 7);
+  for (let n = 1; n <= N; n++) {
+    const at = now + (n === 1 ? .3 : 1 + Math.sqrt(n - 1) * .62);
+    if (first || !standing(n)) { S(n, 0, first ? at : at); S(n, 1, FAR); }
+  }
+};
+const ripple = (n, amp) => { const i = rip++ % R; U.uRip.value[i].set(PX[n], PZ[n], now, amp); U.uRipC.value[i].copy(mix(n)); };
+const strike = n => {
+  if (!standing(n) || !born(n)) return;
+  wake(); document.getElementById('say').classList.add('gone');
+  S(n, 3, now); bell(n); ripple(n, 1);
+  if (n === 1) { if (finAt < FAR || struck.size) { sing(false); begin(false); } return; }
+  struck.add(n); let last = 0, any = false;
+  for (let m = 2 * n; m <= N; m += n) if (standing(m)) {
+    const d = Math.hypot(PX[m] - PX[n], PZ[m] - PZ[n]) / WAVE; S(m, 1, now + d); S(m, 3, now + d); fall(m, d); last = Math.max(last, d); any = true;
+  }
+  if (any) quiet = now + last + 3.5;
+  let left = 0; for (let m = 2; m <= N; m++) if (F[m].length > 1 && standing(m)) left++;
+  if (!left && finAt === FAR) { finAt = now + last + 2.4; }
+};
+const next = () => { if (finAt < FAR) return now > finAt + 14 ? 1 : 0; if (now < quiet) return 0; for (let n = 2; n <= N; n++) if (standing(n) && !struck.has(n)) return n; return 0; };
+
+/* ---------- looking and touching ---------- */
+const v0 = new THREE.Vector3(), v1 = new THREE.Vector3();
+let mx = -1, my = -1, over = 0, down = null;
+const pick = (x, y, reach) => {
+  let best = 0, score = 1;
+  for (let n = 1; n <= N; n++) {
+    if (!standing(n) || !born(n)) continue;
+    v0.set(PX[n], .05, PZ[n]); const d = v0.distanceTo(cam.position);
+    v1.set(PX[n], H[n] + .7, PZ[n]); v0.project(cam); v1.project(cam); if (v0.z > 1 || v1.z > 1) continue;
+    const ax = (v0.x + 1) * innerWidth / 2, ay = (1 - v0.y) * innerHeight / 2, bx = (v1.x + 1) * innerWidth / 2, by = (1 - v1.y) * innerHeight / 2;
+    const L = (bx - ax) ** 2 + (by - ay) ** 2, t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / L));
+    const r = Math.max(reach, .35 * innerHeight / d), s = Math.hypot(ax + t * (bx - ax) - x, ay + t * (by - ay) - y) / r + d * .006;
+    if (s < score) { score = s; best = n; }
+  }
+  return best;
+};
+const wisp = document.getElementById('wisp');
+canvas.addEventListener('pointerdown', e => { wake(); canvas.setPointerCapture(e.pointerId); down = { x: e.clientX, y: e.clientY, yaw: yawT, pitch: pitchT, far: 0 }; mx = e.clientX; my = e.clientY; });
+canvas.addEventListener('pointermove', e => {
+  document.body.classList.toggle('mouse', e.pointerType === 'mouse'); mx = e.clientX; my = e.clientY;
+  if (down) { const dx = mx - down.x, dy = my - down.y; down.far = Math.max(down.far, Math.hypot(dx, dy)); if (down.far > 7) { yawT = down.yaw + dx * .0028; pitchT = Math.max(-.7, Math.min(1.2, down.pitch + dy * .0028)); } }
+});
+canvas.addEventListener('pointerup', e => { if (down && down.far <= 7) { const n = pick(e.clientX, e.clientY, e.pointerType === 'mouse' ? 26 : 40); if (n) strike(n); } down = null; if (e.pointerType !== 'mouse') mx = my = -1; });
+canvas.addEventListener('pointercancel', () => { down = null; });
+canvas.addEventListener('pointerleave', () => { mx = my = -1; });
+const glide = k => { goal.x += Math.sin(yaw) * k; goal.z += Math.cos(yaw) * k; const r = Math.hypot(goal.x, goal.z); if (r > 24) { goal.x *= 24 / r; goal.z *= 24 / r; } };
+canvas.addEventListener('wheel', e => { e.preventDefault(); glide(-Math.sign(e.deltaY) * Math.min(Math.abs(e.deltaY), 100) * .014); }, { passive: false });
+addEventListener('keydown', e => {
+  const k = e.key; if (k === 'ArrowLeft') yawT += .14; else if (k === 'ArrowRight') yawT -= .14; else if (k === 'ArrowUp' || k === 'w') glide(1); else if (k === 'ArrowDown' || k === 's') glide(-1);
+  else if (k === 'Enter' || k === ' ') { wake(); if (call) strike(call); } else return; e.preventDefault();
+});
+
+/* ---------- time ---------- */
+const step = dt => {
+  now += dt; U.uT.value = now; grade.uniforms.t.value = now; grade.uniforms.open.value = Math.min(1, now / 2.5);
+  const k = 1 - Math.exp(-dt * 7); yaw += (yawT - yaw) * k; pitch += (pitchT - pitch) * k; eye.lerp(goal, 1 - Math.exp(-dt * 2.2));
+  cam.position.copy(eye); cam.lookAt(eye.x + Math.sin(yaw) * Math.cos(pitch), eye.y + Math.sin(pitch), eye.z + Math.cos(yaw) * Math.cos(pitch)); cam.updateMatrixWorld();
+  if (now > finAt && !chord && ac) sing(true);
+  const f = U.uFin.value, want = now > finAt ? 1 : 0; U.uFin.value += (want - f) * (1 - Math.exp(-dt * (want ? .45 : 1.4)));
+  over = down && down.far > 7 ? 0 : mx < 0 ? 0 : pick(mx, my, 26);
+  call = next();
+  for (let n = 1; n <= N; n++) {
+    const g = G(n, 2); S(n, 2, g + ((n === over ? 1 : 0) - g) * (1 - Math.exp(-dt * 8)));
+    const o = (128 + n) * 4 + 3; state[o] += ((n === call ? 1 : 0) - state[o]) * (1 - Math.exp(-dt * 1.6));
+  }
+  stateTex.needsUpdate = true;
+  wisp.style.transform = `translate(${mx}px,${my}px) scale(${over ? 1.7 : 1})`;
+};
+let prev = 0, slow = 0, count = 0, auto = true;
+const frame = t => {
+  if (!auto) return; requestAnimationFrame(frame);
+  const raw = (t - prev) / 1000; prev = t; step(Math.min(Math.max(raw, 0), .05)); composer.render();
+  // if this machine cannot keep up, soften the picture a little instead of stuttering
+  if (raw < .5 && now > 3) { slow += raw; if (++count === 50) { if (slow / 50 > .024 && ratio > .7) { ratio = Math.max(.7, ratio * .82); resize(); } slow = count = 0; } }
+};
+begin(true);
+requestAnimationFrame(t => { prev = t; frame(t); });
+// for taking stills: stop the clock and move it by hand
+window.sieve = { strike, still() { auto = false; }, go(s) { for (let i = 0; i < s * 20; i++) step(.05); composer.render(); }, look(y, p) { yaw = yawT = y; pitch = pitchT = p; }, at(x, y) { mx = x; my = y; }, get call() { return call; }, info: () => [renderer.info.render, ratio, yaw, FIL.length], scene, count: () => { let l = []; for (let n = 2; n <= N; n++) if (standing(n)) l.push(n); return l; } };
+</script>
+</body>
+</html>
