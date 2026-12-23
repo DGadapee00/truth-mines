@@ -99,6 +99,7 @@ export class Headset {
     this.rig.position.set(x, 0, z);
     this.rig.rotation.set(0, yaw + Math.PI, 0);
     this.rig.updateMatrixWorld(true);
+    this.head = { x, y: this.head.y, z, yaw }; // until the headset first says where the head is
     for (const h of this.hands) h.inside = h.over = 0;
   }
 
