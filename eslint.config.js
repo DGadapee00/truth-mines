@@ -19,7 +19,7 @@ export default tseslint.config(
   // The shore's places are drawings, carried over as they were approved and not typed line by line. What goes
   // in and out of them is typed in cathedral/src/shore/kit.ts.
   {
-    files: ['cathedral/src/shore/scenes/*.ts'],
+    files: ['cathedral/src/shore/scenes/*.ts', 'e2e/shore-plays.ts'],
     rules: { '@typescript-eslint/ban-ts-comment': 'off' },
   },
   // CLAUDE.md rule 1: core/ is pure graph logic. No three.js, nothing from app/.

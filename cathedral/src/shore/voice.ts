@@ -7,6 +7,8 @@ export interface Seat {
   z: number;
   yaw: number;
   unit: number;
+  /** The place lies low, so what is said hangs above it */
+  above?: boolean;
 }
 /** Metres ahead, and how far below the eyes: low enough to leave the sky alone, near enough to read */
 const AHEAD = 3.7;
@@ -57,7 +59,7 @@ export class Voice {
       if (!(Math.abs(off) < 0.45)) this.yaw = seat.yaw;
       const { unit: k } = seat;
       this.line.em = EM * k;
-      this.line.at(seat.x + AHEAD * k * Math.sin(this.yaw), seat.y - BELOW * k, seat.z + AHEAD * k * Math.cos(this.yaw), this.yaw);
+      this.line.at(seat.x + AHEAD * k * Math.sin(this.yaw), seat.y + (seat.above ? 0.62 : -BELOW) * k, seat.z + AHEAD * k * Math.cos(this.yaw), this.yaw);
       this.mark.em = EM * 0.5 * k;
       this.mark.at(this.line.p.x, this.line.p.y - this.line.size[1] - 0.05 * k, this.line.p.z, this.yaw);
     }

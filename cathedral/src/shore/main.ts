@@ -197,9 +197,9 @@ async function start() {
   addEventListener('resize', size);
 
   // ------------------------------------------------------------ the words that are always there
-  const writing = choices.add('In writing', { em: 0.13, corner: true }, () => openTitles());
-  const back = choices.add('Back to the shore', { em: 0.12, corner: true }, () => goHome());
-  const cross = choices.add('Cross to the other shore', { em: 0.16, corner: true }, () => crossOver());
+  const writing = choices.add('In writing', { em: 0.1, corner: true }, () => openTitles());
+  const back = choices.add('Back to the shore', { em: 0.085, corner: true }, () => goHome());
+  const cross = choices.add('Cross to the other shore', { em: 0.14, corner: true }, () => crossOver());
   /** In a headset they hang at your side: to your left, out of the way, and the way to the other shore behind you */
   const seat = () => {
     const hang = (c: Choice, turn: number, far: number, y: number) => {
@@ -559,6 +559,7 @@ async function start() {
   const wisp = $('wisp');
   let overWhat: What | null = null;
   let hush = 0;
+  let spoken = 0; // in a headset the words hang in front of the roots, which step back for them
   const step = (dt: number, xr?: XRFrame) => {
     now += dt;
     u.uT.value = now;
@@ -609,7 +610,7 @@ async function start() {
     back.live = act === 'there';
     cross.live = act === 'shore' && !reading.open && file.shores.length > 1 && tale.crossable;
     reading.update(dt);
-    voice.update(now, inside() ? { ...headset.head, unit: place.unit } : null);
+    voice.update(now, inside() ? { ...headset.head, unit: place.unit, above: place.pitch < -0.2 } : null);
     choices.update(now, overWhat && 'choice' in overWhat ? overWhat.choice : null, !inside());
     ink.update(dt);
   };
@@ -620,6 +621,7 @@ async function start() {
     const up = smooth(0, 13, tale.now - tale.roseAt);
     hush += ((reading.open ? 1 : tale.asking ? 0.45 : 0) - hush) * (1 - Math.exp(-dt * 1.8));
     u.uHush.value = hush;
+    spoken += ((inside() && voice.text ? 1 : 0) - spoken) * (1 - Math.exp(-dt * 2));
     lights.u.uRise.value = up;
     u.uFin.value = (0.35 + (0.3 * n) / lit.length) * (1 - 0.45 * hush);
     const some = overWhat && 'light' in overWhat ? overWhat.light : labels.findIndex((l) => l.over);
@@ -635,7 +637,7 @@ async function start() {
       const [w, l, o] = [wide[i]!, lit[i]!, over[i]!];
       const open = smooth(1, 4, now);
       pow[i] = (0.42 + 0.07 * (1 - l) * Math.sin(now * 1.6 + i * 2.4) * u.uCalm.value + 0.16 * l + 0.22 * o + 0.55 * stir * w + 1.5 * come[i]!) * w * (1 - 0.94 * other) * open * (1 - 0.86 * hush);
-      root[i] = (0.022 + (0.15 * l) / Math.max(1, n * 0.55) + 0.13 * o + 0.16 * stir + 0.1 * up) * w * (1 - other) * (1 + come[i]!) * (1 - 0.9 * hush);
+      root[i] = (0.022 + (0.15 * l) / Math.max(1, n * 0.55) + 0.13 * o + 0.16 * stir + 0.1 * up) * w * (1 - other) * (1 + come[i]!) * (1 - 0.9 * hush) * (1 - 0.72 * spoken);
       const label = labels[i]!;
       const seen = awake && act === 'shore' && !reading.open && since > 1 ? smooth(3, 5, now) * w : 0;
       label.title.show = seen * (some === i ? 1 : some >= 0 ? 0.2 : 0.5) * (1 - hush);

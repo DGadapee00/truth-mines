@@ -74,7 +74,8 @@ export class Ground {
     })), 1);
 
     const waves = head ? waveTexture() : null;
-    put(this.group, new THREE.Mesh(new THREE.CircleGeometry(290, 96).rotateX(-Math.PI / 2), make({
+    // Its middle is off to one side: straight above the point where all its triangles meet, it can drop out of the picture.
+    put(this.group, new THREE.Mesh(new THREE.CircleGeometry(320, 96).rotateX(-Math.PI / 2).translate(31, 0, -23), make({
       ...SOLID, uniforms: { ...skyU, ...(waves ? { waves: { value: waves } } : {}) }, defines: { OCT: 3 },
       vertexShader: `${COMMON}${UPRIGHT}varying vec3 w,v;void main(){w=position;v=position-camAt();gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}`,
       fragmentShader: `${COMMON}${skyAt}varying vec3 w,v;${head ? `uniform sampler2D waves;float some(vec2 p){return texture2D(waves,p).r;}` : 'float some(vec2 p){return ns(vec3(p*9.,1.));}'}
