@@ -88,7 +88,7 @@ export async function enterSecret(page: Page): Promise<void> {
 
 export async function open(page: Page, opts: { seen?: boolean } = {}): Promise<void> {
   if (opts.seen) await page.addInitScript(() => localStorage.setItem('truth-mines.threshold-seen', '1'));
-  await page.goto('/');
+  await page.goto('cathedral.html');
   await page.waitForFunction(() => !!(window as unknown as { __cathedral?: unknown }).__cathedral, null, { timeout: 60_000 });
 }
 

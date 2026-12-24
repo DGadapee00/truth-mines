@@ -1,5 +1,9 @@
 # The Truth Mines
 
+## [▶ Step onto the shore](https://dgadapee00.github.io/truth-mines/shore.html)
+
+Open it in any browser. On a Meta Quest 3, open it in the headset's browser and press **Enter VR**.
+
 A walkable 3D map of mathematics. The axioms sit on the surface; every theorem lies deeper than
 everything its proof uses; tunnels follow the actual proof dependencies. Select a theorem and its
 whole ancestry lights up, all the way back to the axioms.
@@ -24,7 +28,9 @@ Three ways to look:
   header or `#/plane/number-theory`; desktop and headset. The brief is
   [docs/plane-number-theory.md](docs/plane-number-theory.md).
 
-- **The cathedral**, which is what [the published site](https://dgadapee00.github.io/truth-mines/)
+- **The shore**, which is where [the published site](https://dgadapee00.github.io/truth-mines/) opens. See
+  [cathedral/README.md](cathedral/README.md).
+- **The cathedral**, which is what [cathedral.html](https://dgadapee00.github.io/truth-mines/cathedral.html)
   serves: a WebXR app in `cathedral/`. A threshold you drift down onto the dais of a round hall with
   twelve doors (lit, dim or sealed by what you have understood), the number theory stretch behind one
   of them, and questions in captions. Trurl's live voice needs a Worker that is not deployed; without
