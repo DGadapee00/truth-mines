@@ -1,5 +1,9 @@
 # The Truth Mines
 
+## [▶ Step onto the shore](https://dgadapee00.github.io/truth-mines/shore.html)
+
+Open it in any browser. On a Meta Quest 3, open it in the headset's browser and press **Enter VR**.
+
 A walkable 3D map of mathematics. The axioms sit on the surface; every theorem lies deeper than
 everything its proof uses; tunnels follow the actual proof dependencies. Select a theorem and its
 whole ancestry lights up, all the way back to the axioms.
