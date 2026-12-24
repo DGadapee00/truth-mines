@@ -177,7 +177,7 @@ export class Reading {
     if (this.frame && this.place) {
       const f = this.frame;
       const left = f.tall ? -(this.file.measure * em) / 2 : -(this.file.measure * em) / 2 + (FIGURE * em) / 2;
-      const top = f.tall ? f.top - FIGURE * em * 0.95 : f.top;
+      const top = f.tall ? f.top - FIGURE * em * 1.04 : f.top;
       const headH = (this.head!.block.h / 1000 + GAP * 1.1) * em;
       const last = this.items.at(-1);
       const inRecord = last?.block === this.place.page.record;

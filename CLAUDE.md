@@ -90,6 +90,10 @@ what comes next. Its layout is `pipeline/sieve_light.py`, its rules `core/sieveL
 16 calls and 170k triangles; check `?look=headset` beside `?look=desk` after any change to either. The trial it came from stays
 in `prototypes/sieve-of-light.html`.
 
+The shore is `cathedral/shore.html` (`cathedral/src/shore/`): places on dark water, and their mathematics written in light. Its content and
+layout are `pipeline/shore.yaml`, `shore.py`, `writing.py`; its rules `core/shore.ts`. All its words are drafts until a person approves
+them. Dalton wants to discover its places himself: never name them in chat, commit messages or pull requests.
+
 ## Checks before a commit
 
 `npm run check` is the fast local gate: typecheck, lint, unit tests, pipeline tests, and the map

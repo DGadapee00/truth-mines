@@ -12,8 +12,8 @@ export interface Seat {
 }
 /** Metres ahead, and how far below the eyes: low enough to leave the sky alone, near enough to read */
 const AHEAD = 3.7;
-const BELOW = 0.74;
-const EM = 0.088;
+const BELOW = 0.9;
+const EM = 0.097;
 
 /** What is said on the way: on the page for a screen, low in the air in a headset. It fades by itself. */
 export class Voice {

@@ -445,7 +445,7 @@ shore:
   measure: 25           # ems: how long a written line may grow
   figure_size: 11       # ems: from the middle of a figure to its edge, doubled
   reading:              # where the writing hangs, around the way you face when you ask for it
-    distance: 4.2       # metres
+    distance: 3.75       # metres
     em: 0.094           # metres: how large the letters are, about 1.3 degrees
     top: 2.75           # metres above the water: where the newest line starts to be pushed out of the way
     bottom: 0.75

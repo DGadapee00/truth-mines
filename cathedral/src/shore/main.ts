@@ -636,7 +636,7 @@ async function start() {
       const other = come[i] ? 0 : all;
       const [w, l, o] = [wide[i]!, lit[i]!, over[i]!];
       const open = smooth(1, 4, now);
-      pow[i] = (0.42 + 0.07 * (1 - l) * Math.sin(now * 1.6 + i * 2.4) * u.uCalm.value + 0.16 * l + 0.22 * o + 0.55 * stir * w + 1.5 * come[i]!) * w * (1 - 0.94 * other) * open * (1 - 0.86 * hush);
+      pow[i] = (0.42 + 0.07 * (1 - l) * Math.sin(now * 1.6 + i * 2.4) * u.uCalm.value + 0.16 * l + 0.22 * o + 0.55 * stir * w + 1.5 * come[i]!) * w * (1 - 0.94 * other) * open * (1 - 0.95 * hush);
       root[i] = (0.022 + (0.15 * l) / Math.max(1, n * 0.55) + 0.13 * o + 0.16 * stir + 0.1 * up) * w * (1 - other) * (1 + come[i]!) * (1 - 0.9 * hush) * (1 - 0.72 * spoken);
       const label = labels[i]!;
       const seen = awake && act === 'shore' && !reading.open && since > 1 ? smooth(3, 5, now) * w : 0;
