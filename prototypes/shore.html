@@ -37,6 +37,21 @@ iframe{position:fixed;inset:0;width:100%;height:100%;border:0;background:#02040d
 #guess.on{opacity:1;pointer-events:auto}#guess button{white-space:nowrap;min-height:48px;padding:10px 26px;border-radius:40px;text-align:center;font:400 clamp(17px,1.6vw,22px)/1.2 Marcellus,Georgia,serif;color:#fff3dc;background:radial-gradient(closest-side,#ffc56b2e,#ffc56b00);text-shadow:0 0 14px #02040d,0 0 5px #02040d;transition:text-shadow .4s}
 #guess button:hover{text-shadow:0 0 18px #ffc56b,0 0 5px #02040d}
 #over{position:fixed;right:18px;top:14px;min-height:44px;padding:8px;display:flex;align-items:center;font-size:16px;opacity:0;pointer-events:none;transition:opacity 1.5s}#over.on{opacity:.45;pointer-events:auto}#over.on:hover,#over:focus-visible{opacity:1}
+#cross{position:fixed;left:50%;bottom:max(17%,112px);transform:translateX(-50%);min-height:48px;padding:10px 26px;white-space:nowrap;font:400 clamp(17px,1.6vw,22px)/1.2 Marcellus,Georgia,serif;color:#fff3dc;background:radial-gradient(closest-side,#7fd8ff2e,#7fd8ff00);opacity:0;pointer-events:none;transition:opacity 2s;text-shadow:0 0 14px #02040d,0 0 5px #02040d}#cross.on{opacity:1;pointer-events:auto}
+#book{position:fixed;left:18px;top:14px;min-height:44px;padding:8px;display:flex;align-items:center;gap:10px;font-size:18px;opacity:0;pointer-events:none;transition:opacity 1.5s;text-shadow:0 0 12px #02040d,0 0 5px #02040d}#book.on{opacity:.75;pointer-events:auto}#book.on:hover,#book:focus-visible{opacity:1}
+#book.new::before{content:'';width:9px;height:9px;border-radius:50%;background:#fff3dc;box-shadow:0 0 12px 3px #ffc56b99}
+#pages{position:fixed;inset:0;z-index:3;overflow:hidden auto;background:#030612e8;opacity:0;transition:opacity .8s;-webkit-overflow-scrolling:touch;text-shadow:none}#pages[hidden]{display:none}#pages.on{opacity:1}
+#shut{position:sticky;top:0;left:0;display:block;width:100%;min-height:52px;padding:14px 22px;font-size:18px;background:linear-gradient(#030612 60%,#03061200);z-index:1}
+#pages nav{display:flex;flex-wrap:wrap;gap:4px 22px;max-width:44em;margin:0 auto;padding:4px 22px 14px}#pages nav button{min-height:44px;display:flex;align-items:center;font:400 16px/1.2 Marcellus,Georgia,serif;color:#9fb2dc}#pages nav button[aria-current=true]{color:#ffd99a}
+#pages article{max-width:33em;margin:0 auto;padding:10px 22px 90px;font-size:clamp(20px,1.5vw,23px);line-height:1.5;color:#dfe8ff;font-variant-numeric:lining-nums;outline:none;overflow-wrap:break-word}
+#pages article::after{margin-top:3em}#pages h1{font:400 1.55em/1.2 Marcellus,Georgia,serif;color:#fff3dc;margin:.2em 0 .4em;text-wrap:balance}#pages h2{font:400 1.1em/1.3 Marcellus,Georgia,serif;color:#ffd99a;margin:1.7em 0 .6em}
+#pages .says{font-size:1.12em;color:#fff3dc;margin:0}#pages .shown{overflow-x:auto;overflow-y:hidden;padding:.7em 0;margin:.9em 0 0;color:#ffd99a}#pages math{font-size:1.02em;font-family:'STIX Two Math','Cambria Math','Latin Modern Math','Noto Sans Math',math,serif}#pages mi.v,#pages mn{font-family:'Cormorant Garamond',Georgia,serif;font-variant-numeric:lining-nums}#pages mi.v{text-transform:none;font-style:italic}#pages math[display=block]{margin:.35em 0;max-width:100%;overflow-x:auto;overflow-y:hidden;padding:.25em 0}
+#pages ol{list-style:none;margin:0;padding:0}#pages li{padding:0 0 1.05em 1.5em;position:relative;animation:in .9s both}#pages li::before{content:'';position:absolute;left:.15em;top:.62em;width:7px;height:7px;border-radius:50%;background:var(--c);box-shadow:0 0 12px 2px var(--c)}
+#pages .more{min-height:48px;padding:8px 4px;color:#ffd99a;font:400 1em/1.3 Marcellus,Georgia,serif}#pages details{margin:0 0 1.5em}#pages summary{cursor:pointer;list-style:none}#pages summary::-webkit-details-marker{display:none}#pages summary::after{content:'Show the answer';display:block;min-height:40px;padding-top:.35em;color:#ffd99a;font:400 .82em/1.4 Marcellus,Georgia,serif}#pages details[open] summary::after{content:'Hide the answer'}#pages details div{padding:.3em 0 0 1.2em;border-left:1px solid #ffd99a55;color:#c9d6f6}
+#pages code{display:block;white-space:pre-wrap;font:14px/1.6 ui-monospace,Menlo,monospace;color:#8ea3cf;margin-top:.8em;overflow-wrap:anywhere}#pages .deep{color:#a9b9de;font-size:.92em}
+@media(max-width:480px){#pages .shown{font-size:.8em}}
+@media(min-aspect-ratio:1/1) and (max-width:1000px){.place{font-size:12px;width:80px}}
+@keyframes in{from{opacity:0;transform:translateY(6px)}}@media(prefers-reduced-motion:reduce){#pages li{animation:none}}
 #home.on{opacity:.8;pointer-events:auto}#home.on:hover{opacity:1}
 #home::before{content:'';width:9px;height:9px;border-radius:50%;background:#fff3dc;box-shadow:0 0 12px 3px #ffc56b99}
 </style>
@@ -44,16 +59,12 @@ iframe{position:fixed;inset:0;width:100%;height:100%;border:0;background:#02040d
 <body>
 <canvas id="c" aria-hidden="true"></canvas>
 <div id="wisp"></div>
-<button class="place" id="bridges"><b>The seven bridges</b><i>Can you cross all seven, each only once?</i></button>
-<button class="place" id="sieve"><b>The sieve of light</b><i>Strike out every multiple. What is left?</i></button>
-<button class="place" id="sky"><b>The unlisted sky</b><i>An endless list of skies. Is every sky on it?</i></button>
-<button class="place" id="lights"><b>The lighthouses</b><i>What is 1 + 1/4 + 1/9 + … added up forever?</i></button>
-<button class="place" id="turn"><b>The turning light</b><i>Why is e<sup>iπ</sup> equal to −1?</i></button>
-<button class="place" id="still"><b>The still point</b><i>Does every equation have an answer?</i></button>
-<button class="place" id="stars"><b>The six stars</b><i>Can they be joined without a pattern?</i></button>
-<button class="place" id="ring"><b>The ring of primes</b><i>Which primes can a circle catch?</i></button>
+<div id="places"></div>
 <div id="guess"><button></button><button></button></div>
 <button id="over" tabindex="-1">Begin again</button>
+<button id="cross" tabindex="-1"></button>
+<button id="book" tabindex="-1">Notebook</button>
+<section id="pages" role="dialog" aria-modal="true" aria-label="Your notebook" hidden><button id="shut">Back to the shore</button><nav></nav><article class="draft" tabindex="-1"></article></section>
 <div id="say" class="draft gone" aria-live="polite"></div>
 <div id="burst"></div>
 <button id="home" tabindex="-1">Back to the shore</button>
@@ -64,14 +75,23 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 
-const ROOTS = /*ROOTS*/null;
-const PLACES = /*PLACES*/null;
+const EVERY = /*ROOTS*/null, PLACES = /*PLACES*/null, BOOK = /*BOOK*/null;
+// what is kept between visits: in the browser if it lets us, or else for as long as this window lives
+const kept = (() => { try { return window.name.startsWith('shore:') ? JSON.parse(window.name.slice(6)) : {}; } catch { return {}; } })();
+const memory = { get: n => { try { return localStorage.getItem('shore2-' + n) ?? kept[n] ?? null; } catch { return kept[n] ?? null; } }, set: (n, v) => { kept[n] = v; try { localStorage.setItem('shore2-' + n, v); } catch { window.name = 'shore:' + JSON.stringify(kept); } }, drop: n => { delete kept[n]; try { localStorage.removeItem('shore2-' + n); } catch { window.name = 'shore:' + JSON.stringify(kept); } } };
+const TITLES = [
+  [['bridges', 'The seven bridges', 'Can you cross all seven, each only once?'], ['sieve', 'The sieve of light', 'Strike out every multiple. What is left?'], ['sky', 'The unlisted sky', 'An endless list of skies. Is every sky on it?'], ['lights', 'The lighthouses', 'What is 1 + 1/4 + 1/9 + … added up forever?'],
+    ['turn', 'The turning light', 'Why is e<sup>iπ</sup> equal to −1?'], ['still', 'The still point', 'Does every equation have an answer?'], ['stars', 'The six stars', 'Can they be joined without a pattern?'], ['ring', 'The ring of primes', 'Which primes can a circle catch?']],
+  [['squares', 'The shrinking squares', 'Can two whole squares fill a third?'], ['cut', 'The golden cut', 'What single tile paves the whole sheet?'], ['falling', 'The falling light', 'What does chance build, left to itself?'], ['necklace', 'The turning necklace', 'What do primes know about beads?'],
+    ['sweep', 'The sweeping line', 'How do you find every one of them?'], ['rising', 'The rising water', 'How steep is what has gathered?'], ['room', 'The crowded year', 'How many people, before two share a day?'], ['far', 'The far view', 'Do the primes keep any law at all?']]];
+const SIDE = memory.get('side') === '2' ? 1 : 0, ROOTS = EVERY[SIDE];
+document.getElementById('places').innerHTML = TITLES[SIDE].map(([n, t, q]) => `<button class="place" id="${n}"><b>${t}</b><i>${q}</i></button>`).join('');
 
 /* ---------- you stand on the bank, looking out (+z); left is +x. The six places stand on an arc round you ---------- */
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const phone = matchMedia('(pointer: coarse)').matches;
 const OUT = 24, EYE = 2.5, N = 8;   // metres
-const HUES = [[.28, .92, .78], [.36, .60, 1], [.70, .52, 1], [1, .72, .36], [1, .47, .52], [.80, .92, 1], [.80, .96, .42], [1, .60, .88]], SLOT = [3, 2, 0, 5, 6, 7, 4, 1], turnTo = i => 1 - 2 * SLOT[i] / 7, all = v => Array(N).fill(v);
+const HUES = [[[.28, .92, .78], [.36, .60, 1], [.70, .52, 1], [1, .72, .36], [1, .47, .52], [.80, .92, 1], [.80, .96, .42], [1, .60, .88]], [[1, .72, .36], [1, .52, .66], [.45, .72, 1], [.30, .92, .74], [.78, .95, .45], [.40, .62, 1], [.74, .54, 1], [1, .86, .58]]][SIDE], SLOT = [[3, 2, 0, 5, 6, 7, 4, 1], [3, 4, 2, 1, 5, 6, 0, 7]][SIDE], turnTo = i => 1 - 2 * SLOT[i] / 7, all = v => Array(N).fill(v);
 let seed = 11;
 const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
 const U = {
@@ -214,12 +234,27 @@ const prime = n => { if (n < 2) return false; for (let p = 2; p * p <= n; p++) i
   for (let i = 0; i < 6; i++) for (let j = i + 1; j < 6; j++) add6(6, [...HEX[i], ...HEX[j]], [(i * 3 + j * 5) % 2, i + j]);
   for (let x = -3; x <= 3; x++) for (let y = -3; y <= 3; y++) if (x * x + y * y < 14) l.push(x * .47, 1.95 + y * .47, 0, x * x + y * y === 5 || (!x && !y) ? 7.2 : 7);
   for (let k = 0; k < 2; k++) for (let h = 0; h < 6; h++) add6(7, [h / 6, (h + 1) / 6, k, 0], [rnd(), 0]);
+  if (SIDE) { // the second shore: flat drawings in light, each with its own dots. a: from x, y to x, y. b: the place, a phase, how white
+    a.length = b.length = l.length = 0; const Y = 1.95, L = (i, x, y, X, Z, w = 0) => add6(i, [-x, Y + y, -X, Y + Z], [rnd(), w]), D = (i, x, y) => l.push(-x, Y + y, 0, i), box = (i, x, y, s, w) => { const c = [[x, y], [x + s, y], [x + s, y + s], [x, y + s]]; c.forEach((p, k) => L(i, ...p, ...c[(k + 1) % 4], w)); };
+    const round = (i, r, n, x = 0, y = 0, from = 0, to = 6.2832, w = 0) => { for (let k = 0; k < n; k++) { const p = from + (to - from) * k / n, q = from + (to - from) * (k + 1) / n; L(i, x + r * Math.cos(p), y + r * Math.sin(p), x + r * Math.cos(q), y + r * Math.sin(q), w); } };
+    { const S = 2.7, h = Math.SQRT1_2 * S; box(0, -S / 2, -S / 2, S, .5); box(0, -S / 2, -S / 2, h, 0); box(0, S / 2 - h, S / 2 - h, h, 0); D(0, 0, 0); }
+    { let x = -1.6, y = -.99, w = 3.2, h = 3.2 / 1.618034; L(1, x, y, x + w, y); L(1, x + w, y, x + w, y + h); L(1, x + w, y + h, x, y + h); L(1, x, y + h, x, y); for (let k = 0; k < 7; k++) { const s = Math.min(w, h), d = k % 4, P = [[x + s, y, x + s, y + s, x + s, y, 180], [x, y + h - s, x + s, y + h - s, x, y + h - s, 90], [x + w - s, y, x + w - s, y + s, x + w - s, y + s, 0], [x, y + s, x + s, y + s, x + s, y + s, -90]][d]; L(1, ...P.slice(0, 4)); round(1, s, 6, P[4], P[5], P[6] * Math.PI / 180, (P[6] - 90) * Math.PI / 180, 1); if (d === 0) { x += s; w -= s; } else if (d === 1) h -= s; else if (d === 2) w -= s; else { y += s; h -= s; } } }
+    for (let n = 0; n < 7; n++) for (let k = 0; k <= n; k++) { const p = (r, c) => [(c - r / 2) * .5, 1.5 - r * .48]; D(2, ...p(n, k)); if (n < 6) for (const q of [0, 1]) L(2, ...p(n, k), ...p(n + 1, k + q)); }
+    round(3, 1.35, 28); for (let k = 0; k < 7; k++) D(3, 1.35 * Math.sin(k / 7 * 6.2832), 1.35 * Math.cos(k / 7 * 6.2832));
+    round(4, 1.4, 32); L(4, -1.4, 0, 1.12, .84 + .42, 1); L(4, 0, 0, .84, 0); L(4, .84, 0, .84, 1.12); L(4, 0, 0, .84, 1.12, 1); D(4, -1.4, 0); D(4, .84, 1.12);
+    { const f = u => .55 + .4 * Math.sin(u * 7), F = u => .55 * u + .4 / 7 * (1 - Math.cos(u * 7)), M = 30; for (let k = 0; k < M; k++) { const u = k / M, v = (k + 1) / M; L(5, -1.6 + 3.2 * u, -1.5 + 1.2 * f(u), -1.6 + 3.2 * v, -1.5 + 1.2 * f(v)); L(5, -1.6 + 3.2 * u, .1 + 2.1 * F(u), -1.6 + 3.2 * v, .1 + 2.1 * F(v), 1); if (k % 3 === 0) L(5, -1.6 + 3.2 * u, -1.5, -1.6 + 3.2 * u, -1.5 + 1.2 * f(u)); } D(5, -1.6 + 3.2 * .62, .1 + 2.1 * F(.62)); D(5, -1.6 + 3.2 * .62, -1.5 + 1.2 * f(.62)); }
+    round(6, 1.4, 32); { const t = Array.from({ length: 11 }, (_, k) => (k * 6.2832 / 11) + .4 * rnd()); t.forEach((p, k) => { D(6, 1.4 * Math.cos(p), 1.4 * Math.sin(p)); t.slice(k + 1).forEach(q => L(6, 1.4 * Math.cos(p), 1.4 * Math.sin(p), 1.4 * Math.cos(q), 1.4 * Math.sin(q))); }); }
+    { let x = 0, y = 0; for (let n = 2; n <= 53; n++) if (prime(n)) { const p = [-1.6 + x / 53 * 3.2, -1.3 + y * .17], X = -1.6 + n / 53 * 3.2; L(7, ...p, X, p[1]); L(7, X, p[1], X, p[1] + .17); D(7, X, p[1] + .17); x = n; y++; } }
+  }
   const A = [], B = []; for (const s of [0, 10]) for (let i = 0; i < a.length / 4; i++) { A.push(...a.slice(4 * i, 4 * i + 4)); const [k, p, r] = b.slice(3 * i, 3 * i + 3); B.push(k, p, r, s); }
   inst(g, 'a', A, 4); inst(g, 'b', B, 4); g.instanceCount = A.length / 4;
   put(g, new THREE.ShaderMaterial({
-    ...add, uniforms: U, side: THREE.DoubleSide,
+    ...add, uniforms: U, side: THREE.DoubleSide, defines: { SIDE },
     vertexShader: COMMON + LINE + `attribute vec4 a,b;varying vec3 vC;varying float vE;
      vec3 at(float t){float T=uT*uCalm;vec3 p;float k=b.x;
+#if SIDE
+      p=vec3(mix(a.xy,a.zw,t),0.);p.xy+=.018*sin(p.yx*5.+T*vec2(.8,1.)+k);p.z=.10*sin(p.x*2.+T*.5+k);
+#else
       if(k<.5){vec2 d=normalize(a.zw-a.xy);float f=t*9.+b.z*1.571+T*.35;vec2 q=mix(a.xy,a.zw,t)+vec2(d.y,-d.x)*(b.y*.42*sin(3.1416*t)+.06*cos(f));p=vec3(q.x,.16+(.55+.28*length(a.zw-a.xy))*sin(3.1416*t)+.06*sin(f),q.y);}
       else if(k<1.5)p=vec3(a.x+.10*sin(t*5.+T*.7+b.y*9.)*t,t*a.z,a.y);
       else if(k<2.5)p=vec3(mix(a.x,a.z,t),mix(a.y,a.w,t)+.05*sin(t*16.+b.y*2.1+T),.05*cos(t*16.+b.y*2.1+T));
@@ -228,23 +263,31 @@ const prime = n => { if (n < 2) return false; for (let p = 2; p * p <= n; p++) i
       else if(k>6.5){float u=mix(a.x,a.y,t)*6.2832,r=1.051+.03*a.z*sin(u*9.+T);p=vec3(r*cos(u),1.95+r*sin(u),0.);}
       else if(k>5.5)p=vec3(mix(a.xy,a.zw,t),.06*sin(t*12.+T*.6+b.z));
       else{float u=mix(a.x,a.y,t),h=u*18.8496+T*.12,r=1.06+.42*cos(6.2832*u+1.)+.02*a.z;p=vec3(r*cos(h),1.95+r*sin(h),.12*sin(u*12.566)+.05*a.z);}
+#endif
       if(b.w>5.){p.x+=.10*sin(p.y*5.+T*1.4+p.z)*min(p.y,1.);p.y=-p.y;}return local(int(k+.5),p);}
      void main(){float t=position.x;float th;ribbon(at(t),at(t+.02),0.,position.y,b.x>.5&&b.x<1.5?.026:.017,gl_Position,th);vE=position.y;float T=uT*uCalm;int i=int(b.x+.5);
       vec3 hue=uCol[i];float e=.75+.7*pow(.5+.5*sin(t*6.-T*1.4+b.y*40.+a.x*30.),6.);
+#if SIDE
+      hue=mix(hue,vec3(1.,.95,.86),b.z*.6);e*=i==6?.32:i==2?.6:1.+.5*b.z;
+#else
       if(i==1){hue=mix(hue,a.w>.5?vec3(.75,.62,1.):vec3(.12,.55,1.),b.y*.8);e=(.35+.8*(1.-t)+.8*pow(.5+.5*sin(t*9.-T*1.6+b.y*40.),6.))*smoothstep(1.,.7,t)*mix(1.,mix(.05,1.9,a.w),uLit[1]);}   // once you have sieved it, only the primes still burn
       if(i==2)e*=.35+1.2*uLit[2];
       if(i==3){hue=mix(hue,vec3(1.,.5,.55),b.z*.6);e=.5+.9*exp(-t*12.)+.9*smoothstep(.76,.82,t)+.6*pow(.5+.5*sin(t*8.-T*1.4+b.y*50.),10.);}
       if(i==5)hue=.66+vec3(.34,.30,.28)*cos(6.2832*mix(a.x,a.y,t)*3.-vec3(0.,2.3,4.));
       if(i==6)hue=b.y>.5?vec3(1.,.76,.40):vec3(.36,.62,1.);
+#endif
       vC=mix(hue,vec3(1.),.06)*e*uPow[i]*th*.8*(b.w>5.?.30*exp(-abs(at(t).y)*.45):1.);}`,
     fragmentShader: `varying vec3 vC;varying float vE;void main(){gl_FragColor=vec4(vC*max(1.-vE*vE,0.),1.);}`,
   }), 4);
   for (let i = 0; i < N; i++) l.push(0, 1.3, 0, 10 + i, 0, 1.3, 0, 10 + i);
   const q = quad(); inst(q, 'l', l, 4); q.instanceCount = l.length / 4;
   put(q, new THREE.ShaderMaterial({
-    ...add, uniforms: U, side: THREE.DoubleSide,
+    ...add, uniforms: U, side: THREE.DoubleSide, defines: { SIDE },
     vertexShader: COMMON + `attribute vec4 l;varying vec2 u;varying vec3 vC;varying float vK;void main(){u=position.xy;vK=l.w;int i=int(l.w>9.?l.w-9.5:l.w+.3);if(l.w>9.)i=int(l.w-9.9);vec4 p=viewMatrix*vec4(local(i,l.xyz),1.);
      float f=fract(l.w+.01);float big=i==2?(f>.1?1.15:.62)*(.85+.15*sin(uT*uCalm*(1.+h1(l.x+l.y*7.)*2.)+l.x*30.)):i==0?.95:i==4&&f>.1?.55:i==6?.8:i==7?(f>.1?1.:.42):1.25;
+#if SIDE
+     big=i==3?1.3:i==2||i==7?.55:.9;
+#endif
      p.xy+=u*(l.w>9.?4.6+10.*uCome[i]:big);gl_Position=projectionMatrix*p;vC=uCol[i]*uPow[i]*(i==2&&f>.1?1.+uLit[2]:1.);}`,
     fragmentShader: `varying vec2 u;varying vec3 vC;varying float vK;void main(){float r=length(u),f=max(1.-r,0.);vec3 c=vK>9.?vC*.085*f*f*(1.+.5*f):mix(vC,vec3(1.)*max(vC.b,vC.r),.4)*(2.4*exp(-r*r*200.)+.22*exp(-r*r*18.)*f);gl_FragColor=vec4(c,1.);}`,
   }), 5);
@@ -274,6 +317,9 @@ const prime = n => { if (n < 2) return false; for (let p = 2; p * p <= n; p++) i
     fragmentShader: `varying float e;void main(){vec2 u=gl_PointCoord*2.-1.;gl_FragColor=vec4(vec3(.62,.78,1.)*e*max(exp(-dot(u,u)*4.)-.02,0.),1.);}`,
   }), 7, THREE.Points);
 }
+
+// another shore, another sky: green where the first was violet
+if (SIDE) scene.traverse(o => { if (o.material) o.material.fragmentShader = o.material.fragmentShader.replace('vec3(.02,.05,.16),vec3(.13,.04,.16)', 'vec3(.012,.06,.15),vec3(.02,.13,.12)').replace('vec3(.35,.8,-.5)', 'vec3(-.5,.7,.35)').replace('float m=smoothstep(.3,.95,f)', 'float m=smoothstep(-.02,.2,d.y)*smoothstep(.3,.95,f)'); });
 
 /* ---------- camera and picture ---------- */
 const $ = id => document.getElementById(id), canvas = $('c');
@@ -327,11 +373,19 @@ const bell = (f, v = 1) => [[1, .2, 5], [1.003, .12, 5], [2, .09, 3.4], [3, .06,
 
 /* ---------- the story ---------- */
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-const NAMES = ['bridges', 'sieve', 'sky', 'lights', 'turn', 'still', 'stars', 'ring'], NOTE = [146.8, 165, 185, 220, 247.5, 277.2, 293.7, 330], spots = NAMES.map($);
-const kept = {}, memory = { get: n => { try { return localStorage.getItem('shore2-' + n); } catch { return kept[n] ?? null; } }, set: (n, v) => { kept[n] = v; try { localStorage.setItem('shore2-' + n, v); } catch { /* it lasts as long as the page, then */ } }, clear: () => { for (const n of NAMES) for (const k of ['done-', 'awake-', 'guess-']) { delete kept[k + n]; try { localStorage.removeItem('shore2-' + k + n); } catch { /* nothing kept */ } } } };
+const NAMES = TITLES[SIDE].map(t => t[0]), NOTE = [146.8, 165, 185, 220, 247.5, 277.2, 293.7, 330].map(f => f * (SIDE ? 1.122 : 1)), spots = NAMES.map($);
 // what has to be finished before a light wakes; the thought that leads there; a guess; and what became of the guess
-const [BRIDGES, SIEVE, CANTOR, LIGHTS, TURN, STILL, STARS, RING] = NAMES.map((_, i) => i);
-const PATH = [
+const [BRIDGES, SIEVE, CANTOR, LIGHTS, TURN, STILL, STARS, RING] = NAMES.map((_, i) => i), CROWN = SIDE ? -1 : CANTOR, START = 0; // the sky lies beneath everything, so it is left out when we count what is shared
+const PATH = SIDE ? [
+  { to: 0, after: [] },
+  { to: 1, after: [0], lead: 'So there are lengths that no two whole numbers can name.', ask: 'Then take two whole numbers, and look for the largest thing that measures both. Do you have to take them apart into primes to find it?', guess: ['You must', 'There is a shorter way'], then: ['You guessed that you must. But all you had to do was cut squares.', 'You guessed that there is a shorter way. All you had to do was cut squares.'] },
+  { to: 4, after: [0, 1], lead: 'Whole squares again. Something else on this shore has heard them.' },
+  { to: 2, after: [1], lead: 'One simple rule, repeated, and out came something nobody put in.', ask: 'Now try a rule with no aim at all. Left or right, by pure chance, over and over. What would that build?', guess: ['Nothing but noise', 'A shape'], then: ['You guessed nothing but noise. Each spark was. The crowd was not.', 'You guessed a shape. Every spark was noise, and the crowd was a shape.'] },
+  { to: 3, after: [2], lead: 'Look again at the falling numbers. In the row 1, 5, 10, 10, 5, 1, everything between the ones is a multiple of 5. The same goes for 7, but not for 6.', ask: 'Take any whole number, multiply seven of it together, and take the number away once. Is what is left always a multiple of 7?', guess: ['Only by luck', 'Always'], then: ['You guessed only by luck. It is always so, because 7 is prime. The beads say why.', 'You guessed always. It is, because 7 is prime. The beads say why.'] },
+  { to: 5, after: [4], lead: 'One line swept past endlessly many triangles, and missed none.', ask: 'Two old questions. How steep is a curve? And how much lies beneath it? Are they about the same thing?', guess: ['Quite different things', 'The same thing'], then: ['You guessed quite different things. So did everyone, for two thousand years. Each undoes the other.', 'You guessed the same thing. Very nearly: each undoes the other.'] },
+  { to: 6, after: [2, 3], lead: 'Chance has a shape. It also has a sense of humour.' },
+  { to: 7, after: [3, 5, 6], lead: 'One light is left, the farthest out. The primes again.', ask: 'Each prime comes as a surprise. Could all of them together still keep a law?', guess: ['No law', 'A law'], then: ['You guessed no law. No single prime keeps one. All of them together do.', 'You guessed a law. No single prime keeps one. All of them together do.'] },
+] : [
   { to: BRIDGES, after: [] },
   { to: SIEVE, after: [BRIDGES], lead: 'So some things cannot be done, and you can know it for certain.', ask: 'Here is another thought. Some numbers cannot be split into smaller ones. To find every one of them up to 100, how many strikes would it take?', guess: ['Dozens', 'Just a few'], then: ['You guessed dozens. It took four.', 'You guessed just a few. It took four.'] },
   { to: CANTOR, after: [SIEVE], lead: 'Those numbers, the primes, never run out. Nor do the counting numbers.', ask: 'If two things are both endless, can one still be bigger?', guess: ['Endless is endless', 'One can be bigger'], then: ['You guessed that endless is endless. But no endless list could hold every sky.', 'You guessed that one can be bigger. It can: no endless list could hold every sky.'] },
@@ -341,12 +395,12 @@ const PATH = [
   { to: STILL, after: [TURN], lead: 'So a number can be a turn.', ask: 'With numbers like that, does every equation built from powers of x have an answer?', guess: ['Not every one', 'Every one'], then: ['You guessed not every one. But the ring could not get past the star.', 'You guessed every one. The ring could never get past the star.'] },
   { to: RING, after: [SIEVE, TURN], lead: 'The primes and the turning light have found each other.' },
 ];
-const done = NAMES.map(n => memory.get('done-' + n) === '1'), awake = NAMES.map((n, i) => i === BRIDGES || memory.get('awake-' + n) === '1'), lit = done.map(d => (d ? 1 : 0)), wokeAt = awake.map(a => (a ? 0 : 1e9)), wide = awake.map(a => (a ? 1 : 0));
+const done = NAMES.map(n => memory.get('done-' + n) === '1'), awake = NAMES.map((n, i) => i === START || memory.get('awake-' + n) === '1'), lit = done.map(d => (d ? 1 : 0)), wokeAt = awake.map(a => (a ? 0 : 1e9)), wide = awake.map(a => (a ? 1 : 0));
 let now = 0, act = 'shore', here = -1, from = 0, frameEl = null, ready = false, hush = 3, cues = [], fresh = -1, asking = null, risen = done.every(Boolean), riseAt = risen ? -99 : 1e9, still = 0;
 const tell = (t, secs = 0) => { if (t) $('say').textContent = t; $('say').classList.toggle('gone', !t); hush = t ? now + secs : Infinity; };
 const at = (t, f) => cues.push([now + t, f]);
 const whereIs = i => { const [x] = centre(i); return x < 30 ? ' Look to your left.' : x > innerWidth - 30 ? ' Look to your right.' : ''; };
-const shared = () => { const mine = NAMES.map((_, i) => i).filter(i => done[i] && i !== CANTOR); let both = new Set(ROOTS.below[mine[0]]); mine.slice(1).forEach(i => { const s = new Set(ROOTS.below[i]); both = new Set([...both].filter(k => s.has(k))); }); return both.size; };
+const shared = () => { const mine = NAMES.map((_, i) => i).filter(i => done[i] && i !== CROWN); let both = new Set(ROOTS.below[mine[0]]); mine.slice(1).forEach(i => { const s = new Set(ROOTS.below[i]); both = new Set([...both].filter(k => s.has(k))); }); return both.size; };
 const rouse = i => { awake[i] = true; memory.set('awake-' + NAMES[i], '1'); wokeAt[i] = now; bell(NOTE[i], .8); at(.5, () => bell(NOTE[i] * 1.5, .5)); };
 const next = () => PATH.find(p => !awake[p.to] && p.after.every(i => done[i]));
 const ask = p => { asking = p; tell(p.ask, 1e6); [...$('guess').children].forEach((b, k) => { b.textContent = p.guess[k]; b.tabIndex = 0; }); at(1.6, () => { if (asking === p) $('guess').classList.add('on'); }); };
@@ -361,16 +415,25 @@ const rise = () => {
   risen = true; tell('That was the last light. Look down.', 6);
   at(7, () => { riseAt = now; [110, 146.8, 165, 220, 277.2, 330, 440].forEach((f, i) => at(i * 1.5, () => bell(f, .7))); });
   at(11, () => tell(`Every thought you had here was held up by others: ${ROOTS.nodes.length - N} of them, down to the ones that nobody proves, only grants.`, 10));
-  at(23, () => tell('And the sky that no list can hold was beneath all the rest.', 9));
-  at(34, () => tell('It was never eight things. It was one, seen from eight places on the shore.', 12));
+  if (SIDE) {
+    at(23, () => tell('Look who is among them. The turning light, from the other shore. The far view and the crowded year both rest on it.', 11));
+    at(36, () => tell('And the falling light from this shore was already there on the other one, beneath the lighthouses, the turning light and the still point.', 12));
+    at(50, () => tell('There were never two shores. There is one thing, and it is very deep, and you have only begun to walk along its edge.', 14));
+    at(66, () => tell('Everything here is proved in full, step by step, down to the bottom. What nobody knows yet is farther out, where it is still dark.', 14));
+  } else {
+    at(23, () => tell('And the sky that no list can hold was beneath all the rest.', 9));
+    at(34, () => tell('It was never eight things. It was one, seen from eight places on the shore.', 12));
+    at(48, () => tell('Behind you there is another shore. It has been dark until now.', 12));
+  }
 };
 const greet = () => {
   const i = fresh, n = done.filter(Boolean).length; fresh = -1; cues = [];
-  if (i < 0) { if (!n) tell('There is a light on the water. Touch it.', 14); else if (risen) tell('It is all still up there. Go back to any light you like.', 10); else { const p = PATH.find(p => awake[p.to] && !done[p.to]); if (p && !next()) tell('A light is waiting for you.' + whereIs(p.to), 9); else onward(); } return; }
+  if (i < 0) { if (!n) tell(SIDE ? 'Another shore, and another light. Touch it.' : 'There is a light on the water. Touch it.', 14); else if (risen) tell(SIDE || memory.get('done-squares') === '1' ? 'It is all still up there. Go back to any light you like.' : 'It is all still up there. And there is another shore.', 10); else { const p = PATH.find(p => awake[p.to] && !done[p.to]); if (p && !next()) tell('A light is waiting for you.' + whereIs(p.to), 9); else onward(); } return; }
   let t = 0; const p = PATH.find(p => p.to === i), g = memory.get('guess-' + NAMES[i]), say = (w, s) => { at(t, () => tell(w, s)); t += s + .7; };
   if (p.then && g !== null) say(p.then[+g], 7);
   if (n === 1) say('Those threads are its roots: every idea it rests on, down to the ones at your feet.', 9);
-  else if (n === 3) say(`Three lights now. ${shared()} ideas lie beneath ${done[CANTOR] ? 'all but the sky' : 'every one of them'}.`, 8);
+  if (n === 1 && !SIDE) say('And there is a page for it in your notebook, up on the left: why it is true, slowly, and some questions to sit with.', 10);
+  else if (n === 3) say(`Three lights now. ${shared()} ideas lie beneath ${!SIDE && done[CANTOR] ? 'all but the sky' : 'every one of them'}.`, 8);
   at(t, onward);
 };
 at(4.5, () => greet());
@@ -402,7 +465,26 @@ addEventListener('message', e => {
 });
 spots.forEach((b, i) => { b.addEventListener('click', () => call(i)); for (const [e, v] of [['pointerenter', 1], ['focus', 1], ['pointerleave', 0], ['blur', 0]]) b.addEventListener(e, () => { overB[i] = v; if (e === 'focus' && b.matches(':focus-visible')) { const [x] = centre(i); if (x < 60 || x > innerWidth - 60) yawT = Math.max(-reach, Math.min(reach, spread * turnTo(i))); } }); });
 const overB = all(0); $('home').addEventListener('click', home); [...$('guess').children].forEach((b, k) => { b.tabIndex = -1; b.addEventListener('click', () => choose(k)); });
-$('over').addEventListener('click', () => { memory.clear(); location.reload(); }); addEventListener('keydown', e => { if (e.key === 'Escape') home(); });
+$('over').addEventListener('click', () => { for (const n of NAMES) for (const k of ['done-', 'awake-', 'guess-']) memory.drop(k + n); location.reload(); });
+// to the other shore: the light goes, and comes back somewhere else
+let leaving = 1e9; const crossable = () => act === 'shore' && !asking && leaving > now && (SIDE || (risen && now - riseAt > 48));
+$('cross').textContent = SIDE ? 'The first shore' : 'Cross to the other shore'; $('cross').addEventListener('click', () => { if (!crossable()) return; wake(); bell(110); bell(165, .6); cues = []; tell(''); leaving = now; at(2.2, () => { memory.set('side', SIDE ? '1' : '2'); location.reload(); }); });
+
+/* ---------- the notebook: a page for every place you have finished, on either shore ---------- */
+let reading = false; const ALL = TITLES.flat(), found = () => ALL.filter(([n]) => (NAMES.includes(n) ? done[NAMES.indexOf(n)] : memory.get('done-' + n) === '1'));
+const leaf = name => {
+  const [, title] = ALL.find(t => t[0] === name), p = BOOK[name], el = $('pages').querySelector('article'), side = TITLES[0].some(t => t[0] === name) ? 0 : 1; memory.set('read-' + name, '1');
+  [...$('pages').querySelectorAll('nav button')].forEach(b => b.setAttribute('aria-current', b.dataset.n === name)); const hue = `hsl(${side ? 38 : 200} 90% 72%)`; el.style.setProperty('--c', hue);
+  el.innerHTML = `<h1>${title}</h1><p class="says">${p.says}</p>${p.shown ? `<div class="shown">${p.shown}</div>` : ''}<h2>Why it is true</h2><ol></ol><button class="more"></button><div class="rest" hidden><h2>To sit with</h2>${p.stew.map(([q, a]) => `<details><summary>${q}</summary><div>${a}</div></details>`).join('')}<h2>In the record</h2><p class="deep">Every step of this has been checked by machine, in a record called Metamath. There it is named <b>${p.label}</b>, and its longest chain of reasons, down to what is only granted, passes through ${p.depth} levels. This is how it is written there:</p><code>${p.source}</code></div>`;
+  let k = 0; const more = el.querySelector('.more'), ol = el.querySelector('ol'), next1 = () => { const li = document.createElement('li'); li.innerHTML = p.steps[k++]; ol.append(li); if (k < p.steps.length) more.textContent = 'And then?'; else { const held = document.activeElement === more; more.remove(); el.querySelector('.rest').hidden = false; if (held) el.focus({ preventScroll: true }); } };
+  more.addEventListener('click', () => { next1(); if (k > 1) ol.lastChild.scrollIntoView({ block: 'nearest', behavior: calm ? 'auto' : 'smooth' }); }); next1(); $('pages').scrollTop = 0;
+  for (const m of el.querySelectorAll('.shown math')) if (m.scrollWidth > m.clientWidth) m.style.fontSize = `${Math.max(.6, m.clientWidth / m.scrollWidth * .93)}em`; // a long statement, made to fit
+};
+const openBook = () => { const f = found(); if (act !== 'shore' || !f.length || reading) return; reading = true; $('pages').hidden = false; $('pages').querySelector('nav').innerHTML = f.map(([n, t]) => `<button data-n="${n}">${t}</button>`).join(''); const fresh1 = f.filter(([n]) => memory.get('read-' + n) !== '1'); leaf((fresh1.at(-1) ?? f.at(-1))[0]); requestAnimationFrame(() => $('pages').classList.add('on')); $('shut').focus({ preventScroll: true }); };
+const shutBook = () => { if (!reading) return; reading = false; $('pages').classList.remove('on'); $('pages').hidden = true; $('book').focus({ preventScroll: true }); if (!matchMedia(':focus-visible').matches) $('book').blur(); wakeUp(); };
+$('book').addEventListener('click', openBook); $('shut').addEventListener('click', shutBook); $('pages').querySelector('nav').addEventListener('click', e => { if (e.target.dataset.n) leaf(e.target.dataset.n); });
+addEventListener('keydown', e => { if (!reading) return; if (e.key === 'Escape') shutBook(); if (e.key === 'Tab') { const f = [...$('pages').querySelectorAll('button,summary')].filter(b => b.offsetParent), a = document.activeElement; if (e.shiftKey && a === f[0]) { e.preventDefault(); f.at(-1).focus(); } else if (!e.shiftKey && a === f.at(-1)) { e.preventDefault(); f[0].focus(); } } });
+ addEventListener('keydown', e => { if (e.key === 'Escape') home(); });
 
 /* ---------- looking and touching ---------- */
 let mx = -1, my = -1, over = -1, down = null;
@@ -419,7 +501,7 @@ canvas.addEventListener('pointerleave', () => { mx = my = -1; });
 /* ---------- time ---------- */
 let opened = 0;
 const step = dt => {
-  now += dt; U.uT.value = now; grade.uniforms.t.value = now; grade.uniforms.open.value = Math.min(1, now / 2.5);
+  now += dt; U.uT.value = now; grade.uniforms.t.value = now; grade.uniforms.open.value = Math.min(1, now / 2.5) * (1 - smooth(0, 1.9, now - leaving));
   const q = 1 - Math.exp(-dt * 7); yaw += (yawT - yaw) * q; pitch += (pitchT - pitch) * q;
   cam.lookAt(Math.sin(yaw) * Math.cos(pitch), EYE + Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)); cam.updateMatrixWorld();
   for (const c of cues.filter(c => now >= c[0])) { cues.splice(cues.indexOf(c), 1); c[1](); }
@@ -443,20 +525,22 @@ const step = dt => {
   spots.forEach((b, i) => { const [x, y] = centre(i), a = smooth(3, 5, now) * wide[i] * (act === 'shore' ? 1 : Math.max(0, 1 - (now - from) * 1.5)) * (Math.abs(x - innerWidth / 2) < innerWidth * .62 ? 1 : 0); b.style.opacity = act === 'closing' ? 0 : a; b.classList.toggle('on', over === i || !!overB[i] || (over < 0 && phone && i === facing)); b.style.pointerEvents = act === 'shore' && awake[i] ? '' : 'none'; b.tabIndex = act === 'shore' && awake[i] ? 0 : -1; b.style.visibility = awake[i] ? '' : 'hidden';
     b.style.transform = `translate(${x}px,${y - Math.min(innerHeight * .13, 118)}px) translate(-50%,-100%)`; });
   $('over').classList.toggle('on', act === 'shore' && done.some(Boolean)); $('over').tabIndex = act === 'shore' && done.some(Boolean) ? 0 : -1;
+  const can = crossable(); $('cross').classList.toggle('on', can && (SIDE ? !$('say').textContent || $('say').classList.contains('gone') : true)); $('cross').tabIndex = can ? 0 : -1;
+  const some = act === 'shore' && !asking && found().length > 0; $('book').classList.toggle('on', some); $('book').tabIndex = some ? 0 : -1; $('book').classList.toggle('new', some && found().some(([n]) => memory.get('read-' + n) !== '1'));
   $('wisp').style.transform = `translate(${mx}px,${my}px) scale(${over >= 0 ? 1.7 : 1})`; $('wisp').style.visibility = act === 'shore' ? '' : 'hidden';
 };
 let prev = 0, slow = 0, count = 0, auto = true, asleep = false;
 const frame = t => {
   if (!auto) return;
   const raw = (t - prev) / 1000; prev = t; step(Math.min(Math.max(raw, 0), .05)); composer.render();
-  if (act === 'there') { asleep = true; return; }   // nothing to see from in there, so nothing is drawn
+  if (act === 'there' || reading) { asleep = true; return; }   // nothing to see of it, so nothing is drawn
   requestAnimationFrame(frame);
   if (raw < .5 && now > 3 && act === 'shore') { slow += raw; if (++count === 50) { if (slow / 50 > (phone ? .036 : .024) && ratio > (phone ? 1.1 : .7)) { ratio = Math.max(phone ? 1.1 : .7, ratio * .82); resize(); } slow = count = 0; } }
 };
 const wakeUp = () => { if (asleep && auto) { asleep = false; requestAnimationFrame(t => { prev = t; frame(t); }); } };
 requestAnimationFrame(t => { prev = t; frame(t); });
 // for stills and checks: stop the clock and move it by hand
-window.shore = { skip(s) { for (let i = 0; i < s * 10; i++) step(.1); }, call, home, pick, centre, still() { auto = false; }, choose, finish(i) { if (!done[i]) fresh = i; done[i] = awake[i] = true; memory.set('done-' + NAMES[i], '1'); memory.set('awake-' + NAMES[i], '1'); }, greet, guesses: () => (asking ? [...asking.guess] : null), go(s) { for (let i = 0; i < s * 20; i++) step(.05); composer.render(); }, state: () => ({ now, act, here, done: [...done], awake: [...awake], rise: U.uRise.value, fresh, opened, ready, asleep, uX: U.uX.value, words: $('say').classList.contains('gone') ? '' : $('say').textContent, info: renderer.info.render }) };
+window.shore = { side: SIDE, openBook, shutBook, skip(s) { for (let i = 0; i < s * 10; i++) step(.1); }, call, home, pick, centre, still() { auto = false; }, choose, finish(i) { if (!done[i]) fresh = i; done[i] = awake[i] = true; memory.set('done-' + NAMES[i], '1'); memory.set('awake-' + NAMES[i], '1'); }, greet, guesses: () => (asking ? [...asking.guess] : null), go(s) { for (let i = 0; i < s * 20; i++) step(.05); composer.render(); }, state: () => ({ now, act, here, done: [...done], awake: [...awake], rise: U.uRise.value, fresh, opened, ready, asleep, uX: U.uX.value, words: $('say').classList.contains('gone') ? '' : $('say').textContent, info: renderer.info.render }) };
 </script>
 </body>
 </html>
