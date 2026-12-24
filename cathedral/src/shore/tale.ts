@@ -132,9 +132,9 @@ export class Tale {
 
   private rise(): void {
     const { story, stage } = this;
-    story.rise();
     this.say(lines.last(), 6);
     this.at(7, () => {
+      story.rise(); // not before: if this is cut short, it is told again
       this.roseAt = this.now;
       stage.rise();
     });

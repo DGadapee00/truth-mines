@@ -64,6 +64,20 @@ describe('what is said on the shore', () => {
     expect(walk(1).tale.crossable).toBe(true);
   });
 
+  it('plays the ending again, and still opens the way across, when it is cut short before the roots rise', () => {
+    const { log, story, tale, go } = walk(0);
+    for (const id of story.side.order) story.finish(id);
+    tale.greet();
+    go(3);
+    tale.hush(); // the headset goes on, or the writing is opened
+    go(20);
+    expect(log.rose).toBe(false);
+    tale.greet();
+    go(100);
+    expect(log.rose).toBe(true);
+    expect(tale.crossable).toBe(true);
+  });
+
   it('stops in the middle when someone goes to a light, and takes its question back', () => {
     const { log, story, tale, go } = walk(0);
     story.finish('bridges');

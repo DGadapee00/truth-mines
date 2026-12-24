@@ -226,4 +226,45 @@ test.describe('in the headset', () => {
     await press(page, 'Let it fade');
     expect((await state(page)).reading).toBeNull();
   });
+
+  test('hold the trigger and draw the ring in by hand; what it finds stays found', async ({ page }) => {
+    await open(page, ['still', 'bridges']);
+    await go(page, 5);
+    await enter(page);
+    await visit(page, 'still');
+    await go(page, 41);
+    const { ring, centre } = (await state(page)).scene as { ring: number[]; centre: number[] };
+    const { head } = await state(page);
+    // The place says where its things are in a picture 1600 by 900, 50 degrees high, tilted as its first view is
+    const pitch = (await page.evaluate('window.__shore.pitch()')) as number;
+    const world = (px: number, py: number) => {
+      const t = Math.tan((25 * Math.PI) / 180) / 450;
+      const [right, up] = [(px - 800) * t, (450 - py) * t];
+      return [head.x - right * 20, head.y + (up * Math.cos(pitch) + Math.sin(pitch)) * 20, head.z + (Math.cos(pitch) - up * Math.sin(pitch)) * 20];
+    };
+    await aim(page, world(ring[0]!, ring[1]!));
+    await page.waitForTimeout(300);
+    await page.evaluate(`${ctl}.updateButtonValue('trigger', 1)`);
+    await page.waitForTimeout(300);
+    for (const f of [0.9, 0.8, 0.72]) {
+      await aim(page, world(centre[0]! + (ring[0]! - centre[0]!) * f, centre[1]!));
+      await page.waitForTimeout(250);
+    }
+    await go(page, 1);
+    expect((await state(page)).scene).toMatchObject({ found: 1 });
+    await page.evaluate(`${ctl}.updateButtonValue('trigger', 0)`);
+    await go(page, 2);
+    expect(await state(page)).toMatchObject({ act: 'there', scene: { found: 1 } });
+  });
+
+  test('cross from one shore to the other', async ({ page }) => {
+    await open(page, ['bridges', 'sieve', 'sky', 'lights', 'stars', 'turn', 'still', 'ring']);
+    await go(page, 5);
+    await enter(page);
+    await go(page, 65);
+    await press(page, 'Cross to the other shore');
+    await expect.poll(async () => { await go(page, 0.5); const s = await state(page); return `${s.act} ${s.shore}`; }, { timeout: 30_000 }).toBe('shore 1');
+    const { head, room } = await state(page);
+    expect([head.y, room]).toEqual([expect.closeTo(1.6, 2), 1]);
+  });
 });

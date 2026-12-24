@@ -702,6 +702,7 @@ async function start() {
       greet: () => tale.greet(),
       choose: (k: 0 | 1) => tale.choose(k),
       touch: (what: unknown) => visit?.touch(what),
+      pitch: () => view.pitch,
       turnTo: (y: number, p: number) => { view.yaw = view.yawTo = y; view.pitch = view.pitchTo = p; },
       still: () => { held = true; },
       leave: () => session?.end(),
