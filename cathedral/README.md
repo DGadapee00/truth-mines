@@ -47,6 +47,26 @@ wakes and calls is `core/sieveLight.ts`.
 - `?multiview` draws both eyes at once. It is off because it has never been run on a real headset.
 - Its lines in `src/copy.ts` (`sieve-*`) were approved by Dalton on Dec 23, 2026.
 
+## The shore
+
+`shore.html` (`src/shore/`) is two dark shores with places standing on the water as lights. Touch a light and its place comes to
+you; what you have done stays done on that device. Plain three.js like the sieve, and it uses the sieve's headset code. (No list of
+the places here, on purpose: finding them is the point. They are in `pipeline/shore.yaml`.)
+
+- **The writing** (`reading.ts`, `ink.ts`): once a place is done, "In writing" lets its mathematics hang in the air, one line for each
+  "And then?". The part of the figure a line names lights up. It stays where it was opened and fades on "Let it fade".
+  All text is drawn from one sheet of glyph distances, `data/ink.json`, in one draw call for all of it.
+- **Where things are**: `data/shore.json` (`pipeline/shore.py`, `shore.yaml`, `writing.py`) holds both shores, the order of the lights, the
+  roots shared in the formal record, the pages and their figures. `core/shore.ts` holds the story's rules, `tale.ts` what is said when.
+  The moving drawings inside a place are worked out in the app (`scenes/`), not exported: a second engine would have to redraw them.
+- **Looks**: `?look=headset` and `?look=desk`, as for the sieve. The headset look draws in 7 to 18 calls and 48k to 235k triangles
+  (36 calls while the sparse extras of the headset are up). Frame rate, comfort, sound and how easily the writing reads have not been
+  checked on a real Quest 3.
+- **Headset**: trigger or pinch touches and drags; sideways snaps 30 degrees. There is no teleport on the shore, because the places come to you;
+  the sieve, inside it, keeps its own.
+- Every word is Claude's draft (`reviewed: false` in `data/shore.json`, `shore-*` in `src/copy.ts`) and shows a small "draft" until a person approves it.
+- `scenes/*.ts` were carried over from the approved prototypes and are not type-checked (`@ts-nocheck`); `e2e/shore-plays.ts` plays each to its end.
+
 ## Earning by doing
 
 An idea is earned by doing, then explaining to Trurl, in the same visit (core/doing.ts holds the rules).

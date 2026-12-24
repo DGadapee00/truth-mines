@@ -9,7 +9,7 @@ import { FrameLog } from './frames';
 import { Headset } from './headset';
 import { buildLook, type Look, type LookKind } from './look';
 import { numeralSheet } from './numerals';
-import { pick } from './pick';
+import { landing, pick, reach } from './pick';
 import { Sound } from './sound';
 import { Shared } from './state';
 import { whichWay, Words } from './words';
@@ -157,11 +157,13 @@ async function start() {
   });
 
   // ------------------------------------------------------------ the headset
-  const headset = new Headset(renderer, rig, scene, {
-    file,
-    pillars,
-    standing: (n) => rules.standing(n),
-    ready: (n) => rules.ready(n, now),
+  const headset = new Headset<number>(renderer, rig, scene, {
+    aim: (o, d) => {
+      const hit = pick(o, d, pillars, (n) => rules.ready(n, now));
+      return hit && { what: hit.n, at: hit.at };
+    },
+    reach: (hand) => reach(hand, pillars, (n) => rules.ready(n, now)) || null,
+    land: (x, z) => landing(x, z, file.roam_radius, pillars, (n) => rules.standing(n)),
     touch,
     moved: (x, z) => look('headset').place(x, z),
   });
@@ -236,7 +238,7 @@ async function start() {
     let over = 0;
     if (inside) {
       if (frame) headset.update(frame);
-      over = headset.over;
+      over = headset.over ?? 0;
       const v = renderer.xr.getCamera().cameras[0]?.viewport;
       if (v && v.w > 0) (shared.uniforms.uRes!.value as THREE.Vector2).set(v.z, v.w);
     } else {
@@ -338,7 +340,7 @@ async function start() {
     __sieve: {
       state: () => ({
         now, standing: pillars.filter((p) => p.n > 1 && rules.standing(p.n)).map((p) => p.n), calling: rules.calling(now), beyond: now > rules.birth[file.beyond]!, risen: now > rules.finaleAt,
-        words: words.text, xr: renderer.xr.isPresenting, head: headset.head, eye: eye.toArray(), yaw, over: renderer.xr.isPresenting ? headset.over : 0, look: Object.values(built).find((l) => l.group.visible)?.kind,
+        words: words.text, xr: renderer.xr.isPresenting, head: headset.head, eye: eye.toArray(), yaw, over: renderer.xr.isPresenting ? (headset.over ?? 0) : 0, look: Object.values(built).find((l) => l.group.visible)?.kind,
       }),
       go: (s: number) => { for (let i = 0; i < s * 20; i++) step(0.05); },
       touch,

@@ -1,6 +1,10 @@
 # Handoff: the cathedral is the line of work
 
-**Newest (Dec 23, 2026): the sieve of light**, `cathedral/sieve.html`, published as `/sieve.html` beside the cathedral. Dalton
+**Newest (Dec 24, 2026): the shore**, `cathedral/shore.html`, published as `/shore.html`. It gathers the prototypes' places, with the
+mathematics written in light, for the screen and the headset. Still to do: a person's approval of its words, and a real Quest 3 for frame rate,
+comfort, sound and readability. See `cathedral/README.md`.
+
+**Before that (Dec 23, 2026): the sieve of light**, `cathedral/sieve.html`, published as `/sieve.html` beside the cathedral. Dalton
 approved the look on a computer and the design for the Quest 3. Still to do on a real headset: frame rate (the page says it on
 leaving VR), comfort and sound. Next: rebuild the cathedral in this light and put the
 sieve behind its number theory door. Design: `docs/superpowers/specs/2026-12-23-sieve-of-light-quest-design.md`.

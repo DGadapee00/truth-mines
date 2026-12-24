@@ -94,3 +94,31 @@ export const sieve = {
   behind: () => line('sieve-behind', 'Something is calling, behind you.'),
   who: () => line('sieve-who', 'Well, well. Who got there first?'),
 };
+
+/** The shore: what is said between one place and the next. Drafts by Claude until a person approves them, like the places' own words. */
+export const shore = {
+  first: () => line('shore-first', 'There is a light on the water. Touch it.'),
+  firstVr: () => line('shore-first-vr', 'There is a light on the water. Point at it, and pull the trigger.'),
+  another: () => line('shore-another', 'Another shore, and another light. Touch it.'),
+  waiting: () => line('shore-waiting', 'A light is waiting for you.'),
+  woken: () => line('shore-woken', 'A light has woken.'),
+  left: () => line('shore-left', 'Look to your left.'),
+  right: () => line('shore-right', 'Look to your right.'),
+  go: () => line('shore-go', 'Then go and see.'),
+  roots: () => line('shore-roots', 'Those threads are its roots: every idea it rests on, down to the ones at your feet.'),
+  writing: () => line('shore-writing', 'Why it is true can be written out for you, one line at a time. Touch the words “in writing”, up on the left.'),
+  writingVr: () => line('shore-writing-vr', 'Why it is true can be written out for you, one line at a time. The words “in writing” hang at your left hand.'),
+  lies: (lights: string, ideas: number, all: boolean) => line('shore-lies', `${lights} lights now. ${ideas} ideas lie beneath ${all ? 'every one of them' : 'all but the sky'}.`),
+  last: () => line('shore-last', 'That was the last light. Look down.'),
+  held: (ideas: number) => line('shore-held', `Every thought you had here was held up by others: ${ideas} of them, down to the ones that nobody proves, only grants.`),
+  rest: () => line('shore-rest', 'It is all still up there. Go back to any light you like.'),
+  restOther: () => line('shore-rest-other', 'It is all still up there. And there is another shore.'),
+  sky: () => line('shore-sky', 'And the sky that no list can hold was beneath all the rest.'),
+  one: () => line('shore-one', 'It was never eight things. It was one, seen from eight places on the shore.'),
+  behind: () => line('shore-behind', 'There is another shore. It has been dark until now.'),
+  behindVr: () => line('shore-behind-vr', 'Behind you there is another shore. It has been dark until now.'),
+  turning: () => line('shore-turning', 'Look who is among them. The turning light, from the other shore. The far view and the crowded year both rest on it.'),
+  falling: () => line('shore-falling', 'And the falling light from this shore was already there on the other one, beneath the lighthouses, the turning light and the still point.'),
+  deep: () => line('shore-deep', 'There were never two shores. There is one thing, and it is very deep, and you have only begun to walk along its edge.'),
+  proved: () => line('shore-proved', 'Everything here is proved in full, step by step, down to the bottom. What nobody knows yet is farther out, where it is still dark.'),
+};

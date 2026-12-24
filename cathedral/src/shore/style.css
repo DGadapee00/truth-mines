@@ -1,0 +1,14 @@
+@import '../sieve/style.css';
+#say { left: max(16px, 14vw); right: max(16px, 14vw); font-variant-numeric: lining-nums; }
+#say sup { font-size: 0.65em; line-height: 0; }
+#corner { position: fixed; left: 10px; top: max(8px, env(safe-area-inset-top)); z-index: 2; display: flex; flex-wrap: wrap; gap: 4px; }
+#corner button { min-height: 44px; padding: 6px 14px; border: 0; border-radius: 99px; background: none; color: #b9c8ef; font: inherit; font-size: 20px; text-shadow: 0 0 14px #02040d, 0 0 5px #02040d; cursor: pointer; transition: color 0.3s, text-shadow 0.3s; }
+#corner button:hover, #corner button:focus-visible { color: #fff6e2; text-shadow: 0 0 16px #ffc98088, 0 0 5px #02040d; outline: none; }
+#corner button:focus-visible { box-shadow: inset 0 0 0 1px #8fb2ff88; }
+#corner button[hidden], #words button[hidden] { display: none; }
+/* Words in the air are drawn in the picture. These are the same words for a keyboard and a screen reader. */
+#words { position: fixed; left: 0; top: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+#reading { position: fixed; left: 0; top: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+/* Out of the way of the places, whose lights are in the middle */
+#enter-vr { left: auto; right: 14px; top: 10px; transform: none; min-height: 44px; padding: 6px 22px; font-size: 20px; }
+#note { left: 50%; right: 14px; text-align: right; top: 60px; }

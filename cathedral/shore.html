@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>The shore</title>
+    <meta name="description" content="A dark shore at night, and lights out on the water. Each one is a question." />
+  </head>
+  <body>
+    <canvas id="c" tabindex="0" aria-label="A dark shore at night, with lights out on the water."></canvas>
+    <div id="wisp"></div>
+    <nav id="corner"></nav>
+    <div id="words"></div>
+    <div id="reading" aria-live="polite"></div>
+    <div id="say" class="gone" aria-live="polite"></div>
+    <p id="note" hidden></p>
+    <button id="enter-vr" hidden>Enter VR</button>
+    <!-- Last, so that in development the emulated headset is there before the scene looks for one -->
+    <script type="module" src="/src/shore/main.ts"></script>
+  </body>
+</html>

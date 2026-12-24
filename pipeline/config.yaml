@@ -435,3 +435,17 @@ sieve_light:
   start: { radius: 11.2, bearing_deg: 141 }  # a clearing with 2, 3, 5 and 7 in view
   colours: { 2: "#4f9dff", 3: "#ffb347", 5: "#ff5f8f", 7: "#9b7bff", 11: "#3fe0c5", 13: "#ff8a5c" }
   other_colours: { hue: 0.52, hue_per_prime: 0.0618, saturation: 0.55, lightness: 0.74 }
+
+# The shore (pipeline/shore.py). What is said there is in pipeline/shore.yaml.
+shore:
+  eye: 1.6              # metres above the water, for a visitor on a screen; a headset brings its own
+  out: 15.4             # how far away the lights stand
+  bank: 3.3             # how far away the water begins
+  spread: 0.86          # radians each way: how far round the lights stand
+  measure: 25           # ems: how long a written line may grow
+  figure_size: 11       # ems: from the middle of a figure to its edge, doubled
+  reading:              # where the writing hangs, around the way you face when you ask for it
+    distance: 3.75       # metres
+    em: 0.094           # metres: how large the letters are, about 1.3 degrees
+    top: 2.75           # metres above the water: where the newest line starts to be pushed out of the way
+    bottom: 0.75

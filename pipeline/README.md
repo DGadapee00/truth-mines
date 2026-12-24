@@ -19,6 +19,7 @@ stage reads the previous stage's file in `pipeline/build/` and can be rerun alon
 | cathedral | `config.yaml` (needs no set.mm) | `data/cathedral.json` | The hub: hall, twelve doors with pedestals and previews, the fractal threshold, the vault |
 | pathways | `config.yaml`, curate | `data/pathways.json` | The route behind each door: entry requirements, stretches, moments; every id checked against the landmarks |
 | sieve | `config.yaml` (needs no set.mm) | `data/sieve-light.json` | The sieve of light: where the numbers 1 to 100 and 121 stand, their factors, colours and pitches |
+| shore | `shore.yaml`, `config.yaml`, extract | `data/shore.json`, `data/ink.json` | The shore: its lights, the roots they share, the written pages laid out line by line, and the glyphs to draw them |
 
 `python -m pipeline show LABEL` prints a statement and set.mm's own description of it. Read it
 before naming a landmark.

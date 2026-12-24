@@ -373,7 +373,7 @@ function ribbon(segments: number): THREE.InstancedBufferGeometry {
 }
 
 /** Slopes of a small patch of water that repeats without a seam: a sum of waves that each fit the patch exactly */
-function waveTexture(): THREE.DataTexture {
+export function waveTexture(): THREE.DataTexture {
   const N = 128;
   const rnd = random(11);
   const waves = Array.from({ length: 26 }, () => {
