@@ -125,6 +125,28 @@ test.describe('in the headset', () => {
     await expect(page.locator('#enter-vr')).toBeVisible();
   });
 
+  test('you arrive where you stood, from the first moment, before the headset has said where it is', async ({ page }) => {
+    await open(page);
+    const before = await state(page);
+    await expect(page.locator('#enter-vr')).toBeVisible();
+    // a slow start: the first frame, which says where the head is, comes a second late
+    await page.evaluate(`(() => {
+      const ask = navigator.xr.requestSession.bind(navigator.xr);
+      navigator.xr.requestSession = async (...a) => {
+        const s = await ask(...a), raf = s.requestAnimationFrame.bind(s);
+        let held = false;
+        s.requestAnimationFrame = (f) => (held ? raf(f) : ((held = true), setTimeout(() => raf(f), 1000)));
+        return s;
+      };
+    })()`);
+    const first = (await page.evaluate(`new Promise((done) => {
+      const look = () => { const s = window.__sieve.state(); if (s.xr) done(s); else setTimeout(look, 0); };
+      document.querySelector('#enter-vr').click(); look();
+    })`)) as State;
+    expect(Math.hypot(first.head.x - before.eye[0]!, first.head.z - before.eye[2]!)).toBeLessThan(0.05);
+    expect(Math.cos(first.head.yaw - before.yaw)).toBeGreaterThan(0.999);
+  });
+
   test('point and pull the trigger; the same numbers stand after stepping out and back in', async ({ page }) => {
     await open(page);
     await enter(page);

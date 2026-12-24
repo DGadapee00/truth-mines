@@ -1,0 +1,590 @@
+<!DOCTYPE html>
+<!-- THROWAWAY SPIKE. It asks what 1 + 1/4 + 1/9 + ... adds up to, and tries to let you feel why the answer, pi^2/6, has a pi in it.
+     Desktop only, no tests, not part of the app. Johan Wastlund's lighthouse argument, computed here, not faked:
+     - Lengths are measured in steps along the shore. The first lake is 2 around, so its light, straight across, is 2/pi away.
+     - Doubling the lake replaces a light at P by lights at A and B, on the line through P and the new centre. The angle at you is
+       a right angle and P is the foot of its altitude, so 1/PA'^2 + 1/PB'^2 = 1/PP'^2 (the inverse Pythagorean theorem).
+     - While P fades by w and A and B kindle by w the sum is (1-w)/h^2 + w(1/a^2 + 1/b^2) = 1/h^2: exactly constant at every moment.
+     - The ring shows each light's true share. In the end the shore is a line, the lights stand at the odd numbers on both sides, and
+       pi^2/4 = 2(1 + 1/9 + 1/25 + ...), so one side is pi^2/8. The even numbers are the whole row twice as far away: a quarter of it.
+     So the odd ones are three quarters, and the whole row is pi^2/6. The small number under the globe's is summed from the lights. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The lighthouses</title>
+<meta name="description" content="A small lake, one lighthouse, and the reason there is a pi in 1 + 1/4 + 1/9 + 1/16 and so on.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/cormorant-garamond@5.2.5/300.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/marcellus@5.3.1/400.css">
+<script type="importmap">{"imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.172.0/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.172.0/examples/jsm/"}}</script>
+<style>
+html,body{height:100%;margin:0;background:#02040d;color:#dfe8ff;color-scheme:dark;overflow:hidden}
+body{font:300 21px/1.4 "Cormorant Garamond",Georgia,serif}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none}
+body.mouse canvas{cursor:none}
+#wisp{position:fixed;left:0;top:0;width:44px;height:44px;margin:-22px;border-radius:50%;pointer-events:none;opacity:0;
+  background:radial-gradient(circle,#fff 0,#cfe0ffcc 7%,#8fb2ff44 22%,transparent 62%);mix-blend-mode:screen}
+body.mouse #wisp{opacity:.85}
+#say{position:fixed;left:16px;right:16px;bottom:7vh;text-align:center;pointer-events:none;opacity:1;transition:opacity 2.5s;text-shadow:0 0 18px #02040d,0 0 6px #02040d}
+#say.gone{opacity:0}
+#say{font-variant-numeric:lining-nums}
+.label{position:fixed;left:0;top:0;pointer-events:none;white-space:nowrap;opacity:0;color:#fff3dc;font-family:Marcellus,Georgia,serif;line-height:1;text-shadow:0 0 .35em #ffc98099,0 0 .9em #ffb86055,0 0 3px #02040d}
+#say b{font:300 .92em Marcellus,Georgia,serif;letter-spacing:.02em;white-space:nowrap}
+#say[data-draft]::after{content:'draft';display:block;color:#a8955c;font:600 11px/1.5 ui-monospace,Menlo,monospace;letter-spacing:.08em;text-transform:uppercase}
+</style>
+</head>
+<body>
+<canvas id="c" tabindex="0" aria-label="A row of lighthouses along a dark shore, and a small lake. Press Enter to touch what is calling."></canvas>
+<div id="wisp"></div>
+<div id="say" data-draft aria-live="polite" class="gone"></div>
+<script type="module">
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+
+/* ---------- the geometry: you stand at the origin, on the shore; the lake lies ahead (+z) ---------- */
+const STEP = 5;                         // metres in one step along the shore
+const LAST = 10;                        // doublings: 1024 lights
+const LAMP = 1.62;                      // metres: every light, and your own, at one height
+const kOf = k => Math.PI / 2 ** k;      // curvature of the kth lake, whose way around is 2^(k+1) steps
+const arc = (s, K) => { const a = K * s; return Math.abs(K) < 1e-7 ? [-s, 0] : [-Math.sin(a) / K, (1 - Math.cos(a)) / K]; }; // right is -x
+const FIRST = Math.PI ** 2 / 4;         // light from the first lake: 1 / (2/pi)^2
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const phone = matchMedia('(pointer: coarse)').matches;
+const HUES = ['#ffc56b', '#ff8a6b', '#ff6f9f', '#c07bff', '#7f8bff', '#4fa8ff', '#3fe0d0', '#7df0a0'];
+const colour = s => { const j = Math.floor((Math.abs(s) - 1) / 2), c = new THREE.Color(HUES[(s % 2 === 0 ? j + 4 : s > 0 ? j : j + 2) % HUES.length]); return j > 7 ? c.lerp(new THREE.Color('#cfd8ff'), .45) : c; };
+let seed = 7;
+const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+
+/* ---------- lights: sets of slots (two that take turns, the even numbers, and a copy of the whole row that is not counted), read by every shader ---------- */
+const W = 1024, SETS = 4, NEAR = 72;
+const tex = new Float32Array(W * SETS * 2 * 4);   // first a row per set: x, z, strength, flash; then a row per set: colour, step
+const lampTex = new THREE.DataTexture(tex, W, SETS * 2, THREE.RGBAFormat, THREE.FloatType);
+const sets = Array.from({ length: SETS }, () => ({ s: [], K: 1, w: () => 0, flash: -1e6 }));
+const fill = (i, steps) => {
+  const set = sets[i]; set.s = steps;
+  for (let j = 0; j < W; j++) { const o = ((i + SETS) * W + j) * 4, s = steps[j]; if (s === undefined) { tex[(i * W + j) * 4 + 2] = 0; continue; } const c = colour(s); tex.set([c.r, c.g, c.b, s], o); }
+};
+const shoreSteps = k => { const n = 2 ** k; if (!k) return [1]; const l = []; for (let s = 1; s < n; s += 2) l.push(s, -s); return l; };
+fill(2, Array.from({ length: W }, (_, i) => 2 * (i + 1)));
+fill(3, Array.from({ length: 200 }, (_, i) => i + 1)); for (let j = 0; j < 200; j++) tex.set([.62, .74, 1], ((3 + SETS) * W + j) * 4);
+
+const NL = 12; // the nearest lights, for what they light up
+const U = {
+  uL: { value: lampTex }, uT: { value: 0 }, uFin: { value: 0 }, uCalm: { value: calm ? 0 : 1 }, uRes: { value: new THREE.Vector2(1, 1) },
+  uK: { value: kOf(0) / STEP }, uSurge: { value: 0 }, uCall: { value: 0 }, uOrb: { value: 0 },
+};
+const COMMON = /* glsl */`
+precision highp float; precision highp sampler2D;
+uniform sampler2D uL; uniform float uT,uFin,uCalm,uK,uSurge,uCall,uOrb; uniform vec2 uRes;
+vec4 lampAt(float set,float j){return texelFetch(uL,ivec2(int(j+.5),int(set+.5)),0);}
+vec4 lampCol(float set,float j){return texelFetch(uL,ivec2(int(j+.5),int(set+.5)+${SETS}),0);}
+float h1(float x){return fract(sin(x*127.1)*43758.5453);}
+float h2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+// metres outside the lake (negative inside); the lake touches the origin and lies towards +z
+float shore(vec2 p){return (uK*dot(p,p)-2.*p.y)/(length(vec2(uK*p.x,uK*p.y-1.))+1.);}
+// does the picture of something under the water plane show here, or is there land in the way?
+float mirrorOn(vec3 p){vec3 c=cameraPosition;vec3 h=mix(c,p,c.y/max(c.y-p.y,1e-3));return smoothstep(.03,-.05,shore(h.xz));}
+`;
+const SKY = /* glsl */`
+float hh3(vec3 p){p=fract(p*.3183+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
+float ns(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);
+ return mix(mix(mix(hh3(i),hh3(i+vec3(1,0,0)),f.x),mix(hh3(i+vec3(0,1,0)),hh3(i+vec3(1,1,0)),f.x),f.y),
+ mix(mix(hh3(i+vec3(0,0,1)),hh3(i+vec3(1,0,1)),f.x),mix(hh3(i+vec3(0,1,1)),hh3(i+vec3(1,1,1)),f.x),f.y),f.z);}
+float fbm(vec3 p){float a=.5,s=0.;for(int i=0;i<OCT;i++){s+=a*ns(p);p=p*2.03+7.1;a*=.5;}return s;}
+float band(vec3 d){float x=dot(d,normalize(vec3(.35,.8,-.5)))-.25;return exp(-x*x*7.);}
+vec3 sky(vec3 d){
+  float y=max(d.y,0.);
+  vec3 c=mix(vec3(.006,.015,.05),vec3(.0025,.004,.016),pow(y,.5));
+  vec3 w=d*2.1+vec3(uT*.004*uCalm,0,0);float w1=fbm(w);float f=fbm(w*1.3+w1*2.2+3.);
+  float m=smoothstep(.3,.95,f)*(.3+1.5*band(d));
+  c+=m*mix(vec3(.02,.05,.16),vec3(.13,.04,.16),smoothstep(.25,.75,w1))*(1.+uFin*1.4);
+  c+=pow(max(1.-y,0.),14.)*vec3(.008,.028,.07)*(1.+uFin);
+  return c;}
+`;
+const add = { transparent: true, depthWrite: false, depthTest: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor };
+const scene = new THREE.Scene();
+const put = (geo, mat, order, type = THREE.Mesh) => { const m = new type(geo, mat); m.frustumCulled = false; m.renderOrder = order; scene.add(m); return m; };
+const quad = () => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); return g; };
+const strip = SEG => { const v = [], ix = []; for (let i = 0; i <= SEG; i++) v.push(i / SEG, -1, 0, i / SEG, 1, 0); for (let i = 0; i < SEG; i++) ix.push(2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 1, 2 * i + 3, 2 * i + 2); const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setIndex(ix); return g; };
+const inst = (g, name, a, n) => g.setAttribute(name, new THREE.InstancedBufferAttribute(a instanceof Float32Array ? a : new Float32Array(a), n));
+
+/* ---------- sky, and one ground that is water inside the shore and meadow outside it ---------- */
+put(new THREE.SphereGeometry(5000, 48, 32), new THREE.ShaderMaterial({
+  uniforms: U, side: THREE.BackSide, depthWrite: false, depthTest: false, defines: { OCT: 5 },
+  vertexShader: `varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);}`,
+  fragmentShader: COMMON + SKY + `varying vec3 d;
+  float stars(vec3 v,float k){vec3 p=v*k,i=floor(p),f=fract(p)-.5;float r=hh3(i+3.);vec3 o=(vec3(hh3(i+11.),hh3(i+23.),hh3(i+37.))-.5)*.6;
+    float s=step(.93,r)*exp(-dot(f-o,f-o)*220.);return s*(.5+.5*sin(uT*uCalm*(.5+r*2.)+r*90.))*(.3+r);}
+  void main(){vec3 v=normalize(d);vec3 c=sky(v);float up=smoothstep(.0,.25,v.y);
+   c+=up*(stars(v,46.)*vec3(.75,.85,1.)+stars(v,90.)*vec3(.6,.68,.9)+stars(v,150.)*vec3(.4,.45,.7)*(.4+band(v)));gl_FragColor=vec4(c,1.);}`,
+}), 0);
+
+
+put(new THREE.CircleGeometry(4000, 96).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
+  uniforms: U, depthWrite: false, depthTest: false, defines: { OCT: 3 },
+  vertexShader: `varying vec3 w;void main(){w=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+  fragmentShader: COMMON + SKY + `varying vec3 w;
+  void main(){vec3 v=normalize(w-cameraPosition);float dist=length(w-cameraPosition);float T=uT*uCalm;vec2 q=w.xz;
+   float sd=shore(q);float px=max(dist*2./uRes.y/max(-v.y,.02)*.5,.004);
+   vec2 g=vec2(ns(vec3(q*1.1,T*.22))-.5,ns(vec3(q*1.1+31.,T*.22))-.5)*.05+vec2(ns(vec3(q*4.,T*.5))-.5,ns(vec3(q*4.+9.,T*.5))-.5)*.022;
+   // the swell that runs in from the growing edge
+   float sw=uSurge*exp(min(sd,0.)*.35)*step(sd,0.);g+=sw*.06*sin(sd*4.+T*5.)*normalize(q+vec2(.001,-1./max(uK,1e-5)));
+   g*=exp(-dist*.02);
+   vec3 n=normalize(vec3(g.x,1.,g.y));vec3 r=reflect(v,n);r.y=abs(r.y);float fr=.2+.8*pow(1.-max(dot(-v,n),0.),3.);
+   vec3 far=sky(normalize(vec3(v.x,.001,v.z)));
+   vec3 water=vec3(.0015,.004,.012)+sky(normalize(r))*fr*.95;
+   vec3 land=vec3(.0014,.0045,.012)*(.4+1.2*ns(vec3(q*.35,1.)))+vec3(.002,.008,.018)*pow(ns(vec3(q*2.3,T*.1)),2.);
+   vec3 lit=vec3(0.);
+   for(int s=0;s<3;s++)for(int j=0;j<${NL};j++){vec4 L=lampAt(float(s),float(j));if(L.z<.004)continue;float d2=dot(q-L.xy,q-L.xy);lit+=lampCol(float(s),float(j)).rgb*L.z/(1.+d2*1.2);}
+   lit+=vec3(1.,.86,.62)*.5/(1.+dot(q,q)*1.5);
+   float in0=smoothstep(px,-px,sd);
+   vec3 c=mix(land+lit*.018*(.4+ns(vec3(q*3.,4.))),water+lit*.03,in0);
+   c=mix(c,far,1.-exp(-dist*dist*.00006));
+   // the shoreline itself: a thread of light, with a little foam on the water side
+   float wide=max(.035,px*1.1);float e=exp(-sd*sd/(wide*wide));
+   float foam=in0*exp(min(sd,0.)*2.6)*pow(ns(vec3(q*5.,T*.7)),3.);
+   c+=vec3(.36,.62,1.)*(e*(.32+.5*uSurge)*min(.035/px*2.,1.)+foam*(.1+.55*uSurge))*exp(-dist*.004);
+   gl_FragColor=vec4(c,1.);}`,
+}), 1);
+
+/* ---------- the meadow: the water takes it as the lake grows ---------- */
+{
+  const g = new THREE.InstancedBufferGeometry(), n = phone ? 34000 : 80000, a = [];
+  g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, -.7, .45, 0, .7, .45, 0, 0, 1, 0], 3)); g.setIndex([0, 1, 2, 1, 3, 2, 2, 3, 4]);
+  for (let i = 0; i < n; i++) { const r = (phone ? 34 : 50) * Math.pow(rnd(), .8), t = rnd() * 6.2832; a.push(r * Math.cos(t), r * Math.sin(t), rnd(), rnd()); }
+  inst(g, 'a', a, 4); g.instanceCount = n;
+  put(g, new THREE.ShaderMaterial({
+    ...add, side: THREE.DoubleSide, uniforms: U,
+    vertexShader: COMMON + `attribute vec4 a;varying vec3 vC;void main(){vec2 p=a.xy;float sd=shore(p);float up=smoothstep(.02,.9,sd);float T=uT*uCalm;
+     float h=(.22+.5*a.z*a.z)*up*(.6+.4*smoothstep(0.,6.,sd));float t=position.y;
+     float wind=sin(p.x*.5+T*.9)*.5+sin(p.y*.8-T*.7+a.w*3.)*.5;vec2 lean=vec2(cos(a.w*6.28),sin(a.w*6.28))*.35+vec2(.3,.1)*wind;
+     vec3 w=vec3(p.x+lean.x*h*t*t,h*t,p.y+lean.y*h*t*t);vec4 q=viewMatrix*vec4(w,1.);float d=-q.z;
+     float want=.017;float wide=max(want,d*1.5/uRes.y/projectionMatrix[1][1]);q.x+=position.x*wide*.5;gl_Position=projectionMatrix*q;
+     vec3 lit=vec3(1.,.8,.5)*.8/(1.+dot(p,p)*.7);
+     for(int s=0;s<3;s++)for(int j=0;j<8;j++){vec4 L=lampAt(float(s),float(j));if(L.z<.004)continue;vec2 o=p-L.xy;lit+=lampCol(float(s),float(j)).rgb*L.z*.9/(1.+dot(o,o)*.5);}
+     float tw=pow(.5+.5*sin(T*(.4+a.z)+a.w*40.),8.);
+     vC=(mix(vec3(.02,.10,.30),vec3(.02,.24,.27),a.w*smoothstep(-.6,.8,sin(p.x*.23+sin(p.y*.31)*1.7)))*(.35+.5*(.5+.5*wind))+lit*.16+vec3(.25,.7,1.)*tw*.55*step(.7,a.w))*(.12*t+.88*t*t*t)*min(want/wide,1.)*exp(-d*.045)*smoothstep(1.,3.4,d);
+     if(up<=.001||d<.3)gl_Position=vec4(2.,2.,2.,1.);}`,
+    fragmentShader: `varying vec3 vC;void main(){gl_FragColor=vec4(vC,1.);}`,
+  }), 2);
+}
+
+/* ---------- lighthouses, woven from threads, and their reflections ---------- */
+const THREADS = 22;
+const tower = strip(34);
+{ const a = [], b = []; for (let s = 0; s < SETS; s++) for (let j = 0; j < NEAR; j++) for (let k = 0; k < THREADS; k++) { a.push(s, j, k / THREADS, k % 2 ? 1 : -1); b.push(rnd()); } inst(tower, 'a', a, 4); inst(tower, 'b', b, 1); tower.instanceCount = b.length; }
+const WEAVE = /* glsl */`
+vec3 weave(vec4 L,float t,float ph,float dir){float T=uT*uCalm;
+ float body=mix(.36,.13,pow(smoothstep(0.,.76,t),.75));
+ float r=body+.085*exp(-pow((t-.785)*26.,2.));                       // the gallery
+ r=mix(r,.155*sqrt(max(1.-pow((t-.9)/.1,2.),0.))+.0,smoothstep(.8,.84,t)); // the lantern, closing over the light
+ float a=6.2832*ph+dir*t*5.2+T*.1*dir;
+ return vec3(L.x+r*cos(a),t*1.8*L.z+.01,L.y+r*sin(a));}
+`;
+const threads = mirror => new THREE.ShaderMaterial({
+  ...add, side: THREE.DoubleSide, uniforms: U, defines: { MIRROR: mirror },
+  vertexShader: COMMON + WEAVE + `attribute vec4 a;attribute float b;varying vec3 vC,vW;varying float vE;
+  vec3 at(vec4 L,float t){vec3 p=weave(L,t,a.z,a.w);
+   #if MIRROR
+    float T=uT*uCalm;p.x+=.05*sin(p.y*8.+T*1.3+p.z)*min(p.y,1.);p.z+=.04*sin(p.y*10.-T*1.1+p.x)*min(p.y,1.);p.y=-p.y;
+   #endif
+   return p;}
+  void main(){vec4 L=lampAt(a.x,a.y),C=lampCol(a.x,a.y);if(L.z<.01){gl_Position=vec4(2.,2.,2.,1.);return;}
+   float t=position.x;vec3 p=at(L,t);vec4 c0=projectionMatrix*viewMatrix*vec4(p,1.),c1=projectionMatrix*viewMatrix*vec4(at(L,t+.012),1.);
+   vec2 asp=vec2(uRes.x/uRes.y,1.);vec2 d=c1.xy/max(c1.w,.01)*asp-c0.xy/max(c0.w,.01)*asp;d=length(d)>1e-6?normalize(d):vec2(0,1);
+   float want=.0052*projectionMatrix[1][1]/max(c0.w,.05);float w=max(want,1.8/uRes.y);
+   c0.xy+=vec2(-d.y,d.x)/asp*position.y*w*c0.w;gl_Position=c0;
+   float ang=6.2832*a.z+a.w*t*5.2;float band=smoothstep(-.25,.25,sin(t*21.-ang*1.));     // the painted spiral
+   float T=uT*uCalm;float pulse=pow(.5+.5*sin(t*8.-T*1.4+b*50.),10.);float fl=exp(-max(uT-L.w,0.)*1.3)*step(L.w,uT);
+   float e=(.13+.6*band*(1.-step(.78,t))+.5*pulse+.7*exp(-t*16.)+.7*smoothstep(.76,.8,t))*(1.+2.*fl+uCall*(.4+.4*sin(uT*2.2)));
+   vC=mix(C.rgb,vec3(1.),.1+.35*pulse+.2*smoothstep(.76,.8,t))*e*.62*min(want/w,1.)*L.z*exp(-max(c0.w-8.,0.)*.012);vE=position.y;vW=p;}`,
+  fragmentShader: COMMON + `varying vec3 vC,vW;varying float vE;void main(){vec3 c=vC*max(1.-vE*vE,0.);
+   #if MIRROR
+    c*=.5*exp(vW.y*.75)*mirrorOn(vW);
+   #endif
+   gl_FragColor=vec4(c,1.);}`,
+});
+put(tower, threads(1), 3); put(tower, threads(0), 7);
+
+/* ---------- the lights themselves ---------- */
+{
+  const g = quad(), a = []; for (let s = 0; s < SETS; s++) for (let j = 0; j < W; j++) for (const m of [1, -1]) a.push(s, j, m);
+  inst(g, 'a', a, 3); g.instanceCount = a.length / 3;
+  put(g, new THREE.ShaderMaterial({
+    ...add, uniforms: U, side: THREE.DoubleSide,
+    vertexShader: COMMON + `attribute vec3 a;varying vec2 u;varying vec3 vC,vW;varying float vM,vS;void main(){vec4 L=lampAt(a.x,a.y),C=lampCol(a.x,a.y);
+     if(L.z<.004){gl_Position=vec4(2.,2.,2.,1.);return;}
+     u=position.xy;vM=a.z;vec3 p=vec3(L.x,a.z*${LAMP}*mix(.35,1.,L.z),L.y);vec4 q=viewMatrix*vec4(p,1.);float d=max(-q.z,.1);
+     float size=max(.95,d*.0125);float T=uT*uCalm;vec2 o=position.xy*size*(a.z<0.?vec2(.8,2.1):vec2(1.));
+     q.xy+=o;gl_Position=projectionMatrix*q;vW=p+vec3(0.,o.y,0.);if(a.z<0.)vW.y=min(vW.y,-.02);
+     float fl=exp(-max(uT-L.w,0.)*1.3)*step(L.w,uT);vS=size/.95;
+     vC=mix(C.rgb,vec3(1.,.97,.9),.25)*L.z*(1.+1.6*fl+uCall*(.35+.35*sin(uT*2.2)))*exp(-d*.003)/vS;}`,
+    fragmentShader: COMMON + `varying vec2 u;varying vec3 vC,vW;varying float vM,vS;void main(){float r=length(u);float f=max(1.-r,0.);
+     float ray=exp(-abs(u.x)*70.)*exp(-abs(u.y)*7.)+exp(-abs(u.y)*70.)*exp(-abs(u.x)*7.);
+     float e=vM>0.?2.6*exp(-r*r*260.)+.3*exp(-r*r*26.)*f+.07*f*f+.3*ray*f:(.42*exp(-u.x*u.x*170.)*(.6+.4*sin(vW.y*17.+uT*uCalm*2.+vW.x*3.))+.05*exp(-u.x*u.x*9.))*f*f;
+     if(vM<0.)e*=mirrorOn(vW);
+     vec3 c=mix(vC,vec3(max(vC.r,max(vC.g,vC.b))),vM>0.?exp(-r*r*330.)*.8:0.);gl_FragColor=vec4(c*e,1.);}`,
+  }), 8);
+}
+
+/* ---------- light that reaches you: each ray as strong as its light is, seen from where you stand ---------- */
+const LINE = /* glsl */`
+void ribbon(vec3 A,vec3 B,float t,float side,float wide,out vec4 pos,out float thin){vec4 a=projectionMatrix*viewMatrix*vec4(A,1.),b=projectionMatrix*viewMatrix*vec4(B,1.);
+ // cut the line at the eye, so that one end behind you does not tear it
+ float n=.06;if(a.w<n&&b.w<n){pos=vec4(2.,2.,2.,1.);thin=0.;return;}if(a.w<n)a=mix(a,b,(n-a.w)/(b.w-a.w));else if(b.w<n)b=mix(b,a,(n-b.w)/(a.w-b.w));
+ vec2 asp=vec2(uRes.x/uRes.y,1.);vec2 d=(b.xy/b.w-a.xy/a.w)*asp;d=length(d)>1e-6?normalize(d):vec2(1.,0.);pos=mix(a,b,t);
+ float want=wide*projectionMatrix[1][1]/pos.w;float w=max(want,1.9/uRes.y);thin=min(want/w,1.);pos.xy+=vec2(-d.y,d.x)/asp*side*w*pos.w;}
+`;
+{
+  const g = strip(24), a = []; for (let s = 0; s < SETS; s++) for (let j = 0; j < 40; j++) a.push(s, j); inst(g, 'a', a, 2); g.instanceCount = a.length / 2;
+  put(g, new THREE.ShaderMaterial({
+    ...add, uniforms: U, side: THREE.DoubleSide,
+    vertexShader: COMMON + LINE + `attribute vec2 a;varying vec3 vC;varying float vE,vT,vD;void main(){vec4 L=lampAt(a.x,a.y),C=lampCol(a.x,a.y);
+     if(L.z<.004){gl_Position=vec4(2.,2.,2.,1.);return;}float d=length(L.xy);float share=pow(${(2 / Math.PI * STEP).toFixed(5)}/d,2.);
+     float thin;ribbon(vec3(L.x,${LAMP},L.y),vec3(0.,${LAMP},0.),position.x,position.y,.016,gl_Position,thin);
+     vE=position.y;vT=position.x;vD=d;vC=C.rgb*L.z*thin*pow(share,.6)*.75;}`,
+    fragmentShader: COMMON + `varying vec3 vC;varying float vE,vT,vD;void main(){float x=vT*vD;float p=pow(.5+.5*sin(x*2.2-uT*uCalm*4.),6.);
+     gl_FragColor=vec4(vC*max(1.-vE*vE,0.)*(.3+.9*p)*smoothstep(0.,.06,vT)*smoothstep(1.,.97,vT),1.);}`,
+  }), 6);
+}
+
+/* ---------- a light giving itself to two: along the straight line through the new lake's centre ---------- */
+const PAIRS = 128, giveA = new Float32Array(PAIRS * 2 * 4), giveC = new Float32Array(PAIRS * 2 * 3), GU = { ...U, uGo: { value: 0 } };
+const gives = strip(20); inst(gives, 'ends', giveA, 4); inst(gives, 'col', giveC, 3); gives.instanceCount = 0;
+put(gives, new THREE.ShaderMaterial({
+  ...add, uniforms: GU, side: THREE.DoubleSide,
+  vertexShader: COMMON + LINE + `attribute vec4 ends;attribute vec3 col;varying vec3 vC;varying float vE,vT;void main(){float thin;
+   ribbon(vec3(ends.x,${LAMP},ends.y),vec3(ends.z,${LAMP},ends.w),position.x,position.y,.022,gl_Position,thin);vE=position.y;vT=position.x;vC=col*thin;}`,
+  fragmentShader: `uniform float uGo;varying vec3 vC;varying float vE,vT;void main(){float head=uGo*1.5;float x=head-vT;float e=step(0.,x)*(exp(-x*5.)*1.5+.16)*smoothstep(1.,.72,uGo)*smoothstep(0.,.05,uGo);gl_FragColor=vec4(vC*e*max(1.-vE*vE,0.),1.);}`,
+}), 6);
+const gifts = new THREE.InstancedBufferGeometry();
+{
+  const q = quad(); gifts.setAttribute('position', q.getAttribute('position')); gifts.setIndex(q.getIndex()); const e = [], n = 5200;
+  for (let i = 0; i < n; i++) e.push(i, rnd(), rnd(), rnd()); inst(gifts, 'e', e, 4); gifts.instanceCount = 0;
+  const pairTex = new THREE.DataTexture(giveA, PAIRS * 2, 1, THREE.RGBAFormat, THREE.FloatType); GU.uPair = { value: pairTex }; GU.uPairs = { value: 1 }; GU.uShine = { value: 1 };
+  put(gifts, new THREE.ShaderMaterial({
+    ...add, uniforms: GU, side: THREE.DoubleSide,
+    vertexShader: COMMON + `uniform sampler2D uPair;uniform float uGo,uPairs;attribute vec4 e;varying vec2 u;varying vec3 vK;varying float vA;void main(){vK=mix(vec3(1.,.93,.82),vec3(.45,.65,1.),e.w*.8);
+     vec4 L=texelFetch(uPair,ivec2(int(mod(e.x,uPairs)),0),0);float t=clamp(uGo*1.75-e.y*.75,0.,1.);float s=t*t*(3.-2.*t);
+     vec2 p=mix(L.xy,L.zw,s);float b=sin(3.1416*t);float T=uT*uCalm;
+     vec3 w=vec3(p.x+b*.9*(e.z-.5)*(1.+sin(T+e.w*9.)),${LAMP}+b*(1.5*(e.w-.3)*e.z+.25*sin(t*7.+e.z*20.)),p.y+b*.5*(e.w-.5));
+     vec4 q=viewMatrix*vec4(w,1.);float sz=(.0045+.017*pow(fract(e.z*7.3),6.));float d=-q.z;sz=max(sz,d*1.4/uRes.y);u=position.xy;q.xy+=u*sz*1.6;gl_Position=projectionMatrix*q;
+     vA=b*(.35+.65*e.w)*min(1.,.03/sz+.25);if(t<=0.||t>=1.||d<.2)gl_Position=vec4(2.,2.,2.,1.);}`,
+    fragmentShader: `uniform float uShine;varying vec2 u;varying vec3 vK;varying float vA;void main(){gl_FragColor=vec4(vK*vA*max(exp(-dot(u,u)*4.)-.018,0.)*uShine,1.);}`,
+  }), 9);
+}
+
+/* ---------- what you hold: a glow that never changes, and a ring that shows who gives it ---------- */
+const RN = 1024, ringData = new Float32Array(RN * 4), ringTex = new THREE.DataTexture(ringData, RN, 1, THREE.RGBAFormat, THREE.FloatType);
+{
+  const g = quad(); inst(g, 'm', [1, -1], 1); g.instanceCount = 2;
+  put(g, new THREE.ShaderMaterial({
+    ...add, side: THREE.DoubleSide, uniforms: { ...U, uRing: { value: ringTex } },
+    vertexShader: COMMON + `attribute float m;varying vec2 u;varying float vM;varying vec3 vW;void main(){u=position.xy*1.5;vM=m;vec4 q=viewMatrix*vec4(0.,m*${LAMP},0.,1.);q.xy+=u;vW=vec3(0.,min(m*${LAMP}+u.y,-.02),0.);gl_Position=projectionMatrix*q;}`,
+    fragmentShader: COMMON + `uniform sampler2D uRing;varying vec2 u;varying float vM;varying vec3 vW;void main(){vec2 p=u;float T=uT*uCalm;if(vM<0.)p.x+=.03*sin(p.y*13.+T*2.);float r=length(p);
+     float a=fract(atan(p.x,p.y*vM)/6.2832+1.);vec4 k=texelFetch(uRing,ivec2(int(a*${RN}.),0),0);
+     float open=smoothstep(1.5,3.5,uT);
+     float band=smoothstep(.83,.845,r)*smoothstep(.955,.94,r);float rim=exp(-pow((r-.89)*17.,2.));
+     vec3 c=k.rgb*(band*.62+rim*.1)*k.a*open;
+     c+=vec3(.3,.42,.7)*.1*(exp(-pow((r-.83)*120.,2.))+exp(-pow((r-.955)*120.,2.)))*open;            // the empty track
+     // the glass: a rim, a heart, and slow light turning inside
+     float R=.42;float z=sqrt(max(R*R-r*r,0.))/R;float glass=smoothstep(R,R-.012,r);
+     float sw=.5+.5*sin(p.x*9.+sin(p.y*8.+T)*1.9+T*.7)*sin(p.y*15.-T*.6+sin(p.x*9.-T*.8));
+     vec3 gold=vec3(1.,.83,.55);
+     c+=glass*gold*(.5*pow(1.-z,5.)+.1*sw*sw*sw*z*z)+gold*(1.1*exp(-r*r*190.)+.13*exp(-r*r*26.))+gold*.02*max(1.-r/1.5,0.);
+     c+=vec3(1.)*uOrb*(.5+.5*sin(uT*2.2))*.35*exp(-pow((r-.42)*12.,2.));
+     if(vM<0.)c*=.3*mirrorOn(vW);gl_FragColor=vec4(c,1.);}`,
+  }), 11);
+}
+let twoTone = 0; // 1: the ring shows only odd (gold) and even (blue)
+const drawRing = () => {
+  // from the top: the right-hand lights clockwise, the left-hand ones the other way, nearest first
+  ringData.fill(0); const right = [], left = []; let all = 0;
+  sets.slice(0, 3).forEach((set, i) => set.s.forEach((s, j) => { const o = (i * W + j) * 4, w = tex[o + 2]; if (w < 1e-4) return; const x = tex[o] / STEP, z = tex[o + 1] / STEP, share = w / (x * x + z * z) / FIRST; all += share; (s > 0 ? right : left).push([Math.abs(s) + (i === 2 && !act.startsWith('ask') ? 1e6 : 0), share, ((i + SETS) * W + j) * 4, i === 2 ? [.3, .62, 1] : [1, .72, .3]]); }));
+  const paint = (list, dir) => {
+    list.sort((a, b) => a[0] - b[0]); let at = 0, prev = 0;
+    for (const [s, share, c, group] of list) { const from = at * RN; at += share; const to = at * RN; const gap = s !== prev && to - from > 5 ? 2 : 0; prev = s;
+      for (let i = Math.floor(from); i < Math.min(Math.ceil(to), RN); i++) { const cover = Math.min(to, i + 1) - Math.max(from, i); if (cover <= 0) continue; const o = (dir > 0 ? i : RN - 1 - i) * 4, k = i < from + gap ? .12 : 1; for (let q = 0; q < 3; q++) ringData[o + q] += (tex[c + q] * (1 - twoTone) + group[q] * twoTone) * cover * k; ringData[o + 3] = 1; } }
+  };
+  paint(right, 1); paint(left, -1); ringTex.needsUpdate = true; return all;
+};
+
+/* ---------- measuring the first lake: a gold thread around its shore, then straight across ---------- */
+const gauge = { ...U, uG: { value: 0 }, uRound: { value: 0 }, uStraight: { value: 0 } };
+{
+  const g = strip(160); inst(g, 'k', [0, 1], 1); g.instanceCount = 2;
+  put(g, new THREE.ShaderMaterial({
+    ...add, side: THREE.DoubleSide, uniforms: gauge,
+    vertexShader: COMMON + LINE + `attribute float k;varying float vE,vA,vT,vK;
+     vec3 at(float t){float a=3.14159265*(t*2.-1.);float R=${(STEP / Math.PI).toFixed(6)};return vec3(-sin(a)*R,.03,(1.-cos(a))*R);}
+     void main(){float t=position.x;float th;vec4 pos;if(k>.5)ribbon(vec3(0.,.03,0.),vec3(0.,.03,${(2 / Math.PI * STEP).toFixed(5)}),t,position.y,.022,pos,th);else ribbon(at(t),at(t+.004),0.,position.y,.03,pos,th);
+      vE=position.y;vK=k;vT=k>.5?t:abs(t*2.-1.);vA=th;gl_Position=pos;}`,
+    fragmentShader: `uniform float uG,uRound,uStraight;varying float vE,vA,vT,vK;void main(){float head=vK>.5?uStraight:uRound;float x=head-vT;
+     float e=step(0.,x)*step(.001,head)*(.95+2.5*exp(-x*22.)*step(head,.999));gl_FragColor=vec4(vec3(1.,.78,.4)*uG*vA*max(1.-vE*vE,0.)*e,1.);}`,
+  }), 5);
+}
+
+/* ---------- words that stand in the world: the measurements, and what the globe holds ---------- */
+const labels = [];
+const label = (x, y, z, high, least = 15, lift = 0) => {
+  const el = document.createElement('div'), p = new THREE.Vector3(); el.className = 'label'; document.body.append(el); let text = '', a = 0;
+  labels.push(() => {
+    p.set(x, y, z).applyMatrix4(cam.matrixWorldInverse); const d = -p.z; if (a < .004 || d < .2) { el.style.opacity = 0; return; }
+    p.applyMatrix4(cam.projectionMatrix); const size = Math.max(least, high * innerHeight / 2 * cam.projectionMatrix.elements[5] / d); el.style.fontSize = size + 'px';
+    const half = el.offsetWidth / 2 + 8, off = Math.abs(p.x) > 1.25; // near an edge a label is nudged in, not cut
+    el.style.opacity = off ? 0 : a; el.style.transform = `translate(${Math.max(half, Math.min(innerWidth - half, (p.x + 1) * innerWidth / 2))}px,${(1 - p.y) * innerHeight / 2}px) translate(-50%,${-50 - lift}%)`;
+  });
+  return { say(v) { if (v !== text) { text = v; el.textContent = v; } }, show(v) { a = v; } };
+};
+const R0 = STEP / Math.PI;
+const steps = [label(-R0 - .75, .2, R0 - .35, .2), label(R0 + .6, .2, R0, .2)]; steps.forEach(l => l.say('1 step'));
+const acrossLabel = label(-.6, .1, R0 - .15, .2, 17); acrossLabel.say('2/π');
+const holds = label(0, LAMP + 1.14, 0, .42, 30, 82), exact = label(0, LAMP + 1.14, 0, .17, 15);
+let note = '', held = '', heldAt = 0, holdsNow = 0;
+const hold = (v, under = '') => { heldAt = now; held = v; note = under; };
+
+/* ---------- the numbers on the line, and what each one gives ---------- */
+const atlas = document.createElement('canvas'); atlas.width = atlas.height = 2000;
+const atlasTex = new THREE.CanvasTexture(atlas); atlasTex.anisotropy = 4;
+const drawAtlas = () => {
+  const x = atlas.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, 2000, 2000); x.textAlign = 'center'; x.textBaseline = 'middle';
+  for (let n = 1; n <= 99; n++) { const cx = ((n - 1) % 10 + .5) * 200, cy = Math.floor((n - 1) / 10) * 200; x.fillStyle = '#fff'; x.font = '400 92px Marcellus, Georgia, serif'; x.fillText(n, cx, cy + 62); x.fillStyle = '#b9b9b9'; x.font = '400 44px Marcellus, Georgia, serif'; x.fillText(n === 1 ? '1' : '1/' + n * n, cx, cy + 150); }
+  atlasTex.needsUpdate = true;
+};
+drawAtlas(); Promise.all([document.fonts?.load('400 92px Marcellus', '0123456789/')]).then(drawAtlas).catch(() => {});
+const NU = { ...U, uA: { value: atlasTex }, uNum: { value: 0 } };
+{
+  const g = quad(), a = []; for (let s = 0; s < 3; s++) for (let j = 0; j < 60; j++) a.push(s, j); inst(g, 'a', a, 2); g.instanceCount = a.length / 2;
+  put(g, new THREE.ShaderMaterial({
+    ...add, uniforms: NU, side: THREE.DoubleSide,
+    vertexShader: COMMON + `uniform float uNum;attribute vec2 a;varying vec2 u;varying vec3 vC;void main(){vec4 L=lampAt(a.x,a.y),C=lampCol(a.x,a.y);float n=abs(C.w);
+     if(L.z*uNum<.01||n>99.5){gl_Position=vec4(2.,2.,2.,1.);return;}vec4 q=viewMatrix*vec4(L.x,2.55,L.y,1.);float d=-q.z;q.xy+=position.xy*max(.5,d*.045);gl_Position=projectionMatrix*q;
+     vC=mix(C.rgb,vec3(1.),.6)*L.z*uNum*smoothstep(40.,20.,d)*smoothstep(1.,3.,d);float id=n-1.;vec2 c=vec2(mod(id,10.),floor(id/10.));vec2 k=position.xy*.5+.5;u=vec2((c.x+k.x)/10.,1.-(c.y+1.-k.y)/10.);}`,
+    fragmentShader: `uniform sampler2D uA;varying vec2 u;varying vec3 vC;void main(){gl_FragColor=vec4(vC*texture2D(uA,u).r,1.);}`,
+  }), 12);
+}
+
+/* ---------- fireflies ---------- */
+{
+  const p = []; for (let i = 0; i < 1800; i++) { const r = 40 * Math.sqrt(rnd()), a = rnd() * 6.2832; p.push(r * Math.cos(a), .15 + 7 * rnd() * rnd(), r * Math.sin(a)); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+  put(g, new THREE.ShaderMaterial({
+    ...add, uniforms: U,
+    vertexShader: COMMON + `varying float e;void main(){vec3 p=position;float T=uT*uCalm;p+=.6*vec3(sin(T*.13+p.y*2.),.4*sin(T*.17+p.x),cos(T*.11+p.y*1.7));
+     vec4 q=viewMatrix*vec4(p,1.);gl_Position=projectionMatrix*q;float s=.014*projectionMatrix[1][1]*uRes.y*.5/max(-q.z,.4);gl_PointSize=clamp(s*2.4,1.5,10.);
+     e=min(s*2./1.5,1.)*(.1+.35*pow(.5+.5*sin(T*.9+p.x*9.),4.))*smoothstep(0.,5.,uT)*smoothstep(.6,2.,-q.z);}`,
+    fragmentShader: `varying float e;void main(){vec2 u=gl_PointCoord*2.-1.;gl_FragColor=vec4(vec3(.62,.78,1.)*e*max(exp(-dot(u,u)*4.)-.02,0.),1.);}`,
+  }), 4, THREE.Points);
+}
+
+/* ---------- camera and picture ---------- */
+const canvas = document.getElementById('c');
+let renderer;
+try { renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); }
+catch { document.getElementById('say').textContent = 'This scene needs WebGL, and this browser has it switched off.'; throw new Error('no WebGL'); }
+const cam = new THREE.PerspectiveCamera(58, 1, .05, 9000);
+const STAND = { // eye, and which way it faces: [on a wide screen, on a tall one]
+  row: [[3.5, 2.55, -5.7, -1.12], [7, 3, -4.6, -1.2]], lake: [[3.5, 2.55, -5.7, -.43], [4, 2.9, -6.6, -.45]], wide: [[3.5, 2.55, -5.7, -.43], [5.5, 3.9, -11, -.41]],
+};
+const spot = name => STAND[name][innerWidth < innerHeight ? 1 : 0];
+const eye = new THREE.Vector3(...spot('row').slice(0, 3)), goal = eye.clone();
+const go = (name, secs = 5, wait = 0) => { const p = spot(name); if (innerWidth < innerHeight) goal.set(p[0], p[1], p[2]); swing = { t0: now + wait, from: yaw, to: p[3], secs }; };
+let yaw = spot('row')[3], pitch = .045, yawT = yaw, pitchT = pitch;
+const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: phone ? 2 : 4 });
+const composer = new EffectComposer(renderer, target);
+composer.addPass(new RenderPass(scene, cam));
+const bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), .62, .72, .32); composer.addPass(bloom);
+const grade = new ShaderPass({
+  uniforms: { tDiffuse: { value: null }, t: { value: 0 }, open: { value: 0 } },
+  vertexShader: `varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}`,
+  fragmentShader: `uniform sampler2D tDiffuse;uniform float t,open;varying vec2 u;
+  vec3 aces(vec3 x){return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
+  float h(vec2 p){return fract(sin(dot(p,vec2(12.98,78.23)))*43758.54);}
+  void main(){vec3 c=texture2D(tDiffuse,u).rgb;vec2 q=u-.5;c*=1.-dot(q,q)*.75;c=aces(c*1.35)*open;
+   c=pow(c,vec3(1./2.2));c+=(h(gl_FragCoord.xy+fract(t)*91.)-.5)*.014;gl_FragColor=vec4(c,1.);}`,
+}); composer.addPass(grade);
+let ratio = Math.min(devicePixelRatio || 1, 1.75);
+const resize = () => {
+  const w = innerWidth, h = innerHeight; cam.aspect = w / h; cam.fov = w < h ? 78 : 58; cam.updateProjectionMatrix();
+  renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); composer.setPixelRatio(ratio); composer.setSize(w, h); U.uRes.value.set(w * ratio, h * ratio);
+};
+addEventListener('resize', resize); resize();
+
+/* ---------- sound: the light at step n sings the nth harmonic, as loud as the light it gives you ---------- */
+let ac, dry, wet; const voices = new Map();
+const wake = () => {
+  if (ac) { if (ac.state === 'suspended') ac.resume().catch(() => {}); return; }
+  const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+  ac = new AC(); const out = ac.createDynamicsCompressor(); out.threshold.value = -16; out.ratio.value = 5; out.connect(ac.destination);
+  dry = ac.createGain(); dry.gain.value = .5; dry.connect(out);
+  const len = ac.sampleRate * 5.5, ir = ac.createBuffer(2, len, ac.sampleRate);
+  for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); let lp = 0; for (let i = 0; i < len; i++) { const x = i / len; lp += ((Math.random() * 2 - 1) - lp) * (.75 - .6 * x); d[i] = lp * Math.pow(1 - x, 3.2); } }
+  const cv = ac.createConvolver(); cv.buffer = ir; wet = ac.createGain(); wet.gain.value = .95; wet.connect(cv); cv.connect(out);
+  // together the odd steps make a triangle wave: the same squares, heard
+  for (let n = 1; n <= 24; n++) for (const side of n % 2 ? [1, -1] : [1]) {
+    const o = ac.createOscillator(), g = ac.createGain(), p = ac.createStereoPanner ? ac.createStereoPanner() : ac.createGain();
+    o.frequency.value = 110 * n + side * .11 * n; g.gain.value = 0; if (p.pan) p.pan.value = side * Math.min(.85, .2 + n * .05); o.connect(g); g.connect(p); p.connect(dry); p.connect(wet); o.start(); voices.set(n * side, g);
+  }
+};
+const hear = () => { if (!ac) return; const v = new Map(); sets.slice(0, 3).forEach((set, i) => { for (let j = 0; j < Math.min(set.s.length, 26); j++) { const o = (i * W + j) * 4, w = tex[o + 2]; if (w > 0) v.set(set.s[j], (v.get(set.s[j]) || 0) + w * STEP * STEP / (tex[o] ** 2 + tex[o + 1] ** 2) / FIRST); } }); voices.forEach((g, s) => g.gain.setTargetAtTime((v.get(s) || 0) * .1, ac.currentTime, .15)); };
+const tone = (f, delay, vol, dur, pan = 0, attack = .006) => {
+  if (!ac || f > 9000) return; const at = ac.currentTime + .01 + delay;
+  const o = ac.createOscillator(), g = ac.createGain(), p = ac.createStereoPanner ? ac.createStereoPanner() : ac.createGain(); if (p.pan) p.pan.value = pan;
+  o.frequency.value = f; g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(vol, at + attack); g.gain.exponentialRampToValueAtTime(1e-5, at + dur);
+  o.connect(g); g.connect(p); p.connect(dry); p.connect(wet); o.start(at); o.stop(at + dur + .05);
+};
+const bell = (f, v = 1) => [[1, .2, 5], [1.003, .12, 5], [2, .09, 3.4], [3, .06, 2.4], [5, .025, 1.5]].forEach(([k, a, d]) => tone(f * k, 0, a * v, d));
+
+/* ---------- the story ---------- */
+const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const words = document.getElementById('say'); let hush = Infinity, now = 0;
+const tell = (t, secs = 0) => { if (t) words.innerHTML = t; words.classList.toggle('gone', !t); hush = t ? now + secs : Infinity; };
+let k = 0, live = 0, turn = null, run = false, act = 'asking', since = 0, cues = [], measured = 1e9, slid = 1e9, swing = null, K = kOf(0), told = false;
+const at = (t, f) => cues.push([now + t, f]);
+let started = 0, curl = null, endless = 0;
+// first the question: the row of lights at 1, 2, 3, 4..., and what they add up to
+const begin = () => {
+  since = now; k = 0; live = 0; turn = curl = null; run = told = false; act = 'asking'; cues = []; K = endless = 0; const t0 = now;
+  fill(0, Array.from({ length: 512 }, (_, i) => 2 * i + 1)); fill(1, []); sets.forEach(set => { set.K = 0; set.far = 1; set.flash = -1e6; });
+  const w = s => (s < 0 ? 0 : smooth(0, .7, now - t0 - 4 - 1.7 * Math.log(s))); sets[0].w = sets[2].w = w; sets[1].w = sets[3].w = () => 0;
+  gauge.uG.value = gauge.uRound.value = gauge.uStraight.value = 0; measured = slid = 1e9; twoTone = 0; hold(''); U.uFin.value = .6;
+  at(.5, () => tell('What is <b>1 + 1/4 + 1/9 + 1/16 + …</b>, added up forever?', 6.5));
+  at(7.5, () => tell('Make each one a light. A light gives you 1 ÷ distance², so 3 steps away it gives 1/9.', 8));
+  at(15, () => hold('?')); at(16.5, () => { act = 'ask'; tell('About 1.645. But what number is that, exactly?', 9); }); at(26.5, () => { if (act === 'ask') tell('Touch the globe.', 30); });
+};
+// then the hunt: the straight shore curls up into the smallest lake
+const shrink = () => {
+  act = 'curling'; const t0 = now; bell(220); bell(330, .4); hold(''); tell('To find out, start with something much smaller.', 7);
+  const was = [sets[0].w, sets[2].w]; sets[0].w = s => was[0](s) * (1 - smooth(0, 2.2, now - t0)); sets[2].w = s => was[1](s) * (1 - smooth(0, 2.2, now - t0));
+  curl = t0; go('lake', 5.5, 1);
+  at(2.6, () => { endless = 0; fill(0, shoreSteps(0)); sets[0].K = kOf(0); sets[0].w = () => smooth(5.4, 7.4, now - t0); sets[2].w = () => 0; });
+  at(8, () => { curl = null; K = kOf(0); act = 'start'; started = now - 2.6; tell('Touch the lighthouse.', 30); });
+};
+const double = secs => {
+  const from = live, to = 1 - live, t0 = now, k0 = k; k++; live = to; if (k === 1 && innerWidth < innerHeight) go('wide', 4);
+  fill(to, shoreSteps(k)); sets[to].K = kOf(k); turn = { t0, secs, k0, w: 0 };
+  const w = () => smooth(.38, .86, (now - t0) / secs); sets[from].w = () => 1 - w(); sets[to].w = w; sets[from].flash = now; sets[to].flash = t0 + secs * .7;
+  // each light's line to the two that take over from it
+  const C = 2 ** k, steps = sets[from].s, n = Math.min(steps.length, PAIRS); // C: once around the old lake
+  for (let i = 0; i < n; i++) { const s = steps[i], P = arc(s, kOf(k0)), c = colour(s); [s, s > 0 ? s - C : s + C].forEach((q, j) => { const Q = arc(q, kOf(k)); giveA.set([P[0] * STEP, P[1] * STEP, Q[0] * STEP, Q[1] * STEP], (2 * i + j) * 4); giveC.set([c.r, c.g, c.b], (2 * i + j) * 3); }); }
+  gives.instanceCount = 2 * n; gives.getAttribute('ends').needsUpdate = gives.getAttribute('col').needsUpdate = true; GU.uPair.value.needsUpdate = true; GU.uPairs.value = 2 * n; gifts.instanceCount = Math.min(5200, 1100 * 2 * n); GU.uShine.value = n < 3 ? .8 : 1.1;
+  bell(220 * [1, 9 / 8, 5 / 4, 3 / 2, 5 / 3, 2, 9 / 4, 5 / 2, 3, 10 / 3][k0], run ? .5 : 1); tone(55, 0, .22, secs * 1.4, 0, secs * .5);
+};
+const settled = () => {
+  if (k === 1 && !told) { told = true; tell('Two lights, farther away. You still hold <b>π²/4</b>.', 8); }
+  if (run && k < LAST) return double(Math.max(1.5, 3.4 - (k - 4) * .4));
+  if (k === LAST) flatten();
+};
+const flatten = () => {
+  act = 'unbend'; const t0 = now, K0 = kOf(LAST);
+  turn = { flat: true, t0, K0 }; at(1.5, () => tell('The lake is so wide that its shore is a straight line. No circle left.', 7.5)); at(9.5, () => tell('The lights stand 1, 3, 5, 7… steps away, on both sides. And you still hold <b>π²/4</b>.', 9)); at(13, () => { act = 'line'; });
+};
+const measure = () => {
+  act = 'measure'; measured = now; bell(220, .6);
+  at(.6, () => tell('All the way around this lake is 2 steps: 1 each way.', 7));
+  at(7.5, () => { bell(247.5, .5); hold('2/π', '0.637 steps away'); tell('Straight across is that, divided by π. It is the same for every circle.', 8); });
+  at(16, () => { bell(275, .5); hold('4/π²', 'distance × distance = 0.405'); tell('Light fades by distance × distance. <b>2/π × 2/π = 4/π²</b>', 9); });
+  at(25.5, () => { bell(330, .5); hold('π²/4', '1 ÷ 0.405 = 2.467'); tell('And your light is 1 divided by that. Dividing by a fraction flips it over: <b>π²/4</b>', 9.5); });
+  at(35.5, () => { bell(440, .5); note = ''; tell('So this light has π in it, because the lake is round.', 7); });
+  at(38, () => { act = 'lake'; }); at(43, () => { if (k === 0 && !turn) tell('Touch the lighthouse again, and watch that number.', 30); });
+};
+const half = () => {
+  act = 'halving'; const t0 = now; bell(220); bell(330, .5); go('row');
+  sets[live].w = s => (s < 0 ? 1 - smooth(0, 3, now - t0 - Math.min(Math.abs(s), 40) * .05) : 1);
+  tell('One side alone is half of that.', 5); at(5.5, () => { hold('π²/8'); tell('<b>1 + 1/9 + 1/25 + 1/49 + … = π²/8</b>', 9); }); at(9, () => { act = 'half'; });
+};
+const every = () => {
+  act = 'filling'; const t0 = now; bell(220); bell(277.2, .5); hold('?');
+  sets[2].w = s => smooth(0, 3, now - t0 - .5 - Math.min(s, 40) * .09); sets[2].flash = now + 1.5;
+  tell('Now a light at every number: the row we began with.', 9); at(6, () => { act = 'every'; });
+};
+const slide = () => {
+  act = 'sliding'; const t0 = now; slid = now; bell(220); bell(330, .5); bell(440, .3);
+  sets[3].w = s => smooth(0, 1.6, now - t0) * (1 - smooth(16, 18.5, now - t0));
+  tell('Slide a copy of the whole row twice as far away. Every light in it gives you a quarter as much.', 9);
+  at(9.5, () => { sets[2].flash = now; bell(440, .6); tell('It lands on 2, 4, 6, 8… So the even numbers give a quarter of everything.', 8); });
+  at(18, () => tell('Then the odd numbers give the other three quarters, and that is <b>π²/8</b>.', 8));
+  at(26.5, () => { hold('π²/6'); bell(220); bell(277.2, .5); bell(330, .5); tell('So that number is <b>1 + 1/4 + 1/9 + 1/16 + … = π²/6</b>', 16); }); at(34, () => { act = 'end'; });
+};
+const orbCalls = () => ['ask', 'line', 'half', 'every', 'end'].includes(act);
+const lampsCall = () => (act === 'start' || act === 'lake') && !turn && !run && now - started > 3.2;
+const touch = what => {
+  wake();
+  if (what === 'orb' && orbCalls()) { tell(''); if (act === 'ask') shrink(); else if (act === 'line') half(); else if (act === 'half') every(); else if (act === 'every') slide(); else begin(); return true; }
+  if (what === 'lamp' && lampsCall() && act === 'start') { measure(); return true; }
+  if (what === 'lamp' && lampsCall()) { tell(''); if (k === 4) run = true; double(k < 4 ? 4.8 : 3.6); return true; }
+  return false;
+};
+
+/* ---------- looking and touching ---------- */
+const v0 = new THREE.Vector3(); let mx = -1, my = -1, over = '', down = null;
+const pick = (x, y, reach) => {
+  const near = (px, py, pz, r) => { v0.set(px, py, pz); const d = v0.distanceTo(cam.position); v0.project(cam); if (v0.z > 1) return false; return Math.hypot((v0.x + 1) * innerWidth / 2 - x, (1 - v0.y) * innerHeight / 2 - y) < Math.max(reach, r * innerHeight / d); };
+  if (orbCalls() && near(0, LAMP, 0, .95)) return 'orb';
+  if (lampsCall()) for (let j = 0; j < Math.min(sets[live].s.length, W); j++) { const o = (live * W + j) * 4; for (const h of [LAMP, 1, .4]) if (near(tex[o], h, tex[o + 1], .4)) return 'lamp'; }
+  return '';
+};
+const wisp = document.getElementById('wisp');
+canvas.addEventListener('pointerdown', e => { wake(); canvas.setPointerCapture(e.pointerId); down = { x: e.clientX, y: e.clientY, yaw: yawT, pitch: pitchT, far: 0 }; mx = e.clientX; my = e.clientY; });
+canvas.addEventListener('pointermove', e => {
+  document.body.classList.toggle('mouse', e.pointerType === 'mouse'); mx = e.clientX; my = e.clientY;
+  if (down) { const dx = mx - down.x, dy = my - down.y; down.far = Math.max(down.far, Math.hypot(dx, dy)); if (down.far > 7) { yawT = down.yaw + dx * .0028; pitchT = Math.max(-.7, Math.min(1.2, down.pitch + dy * .0028)); } }
+});
+canvas.addEventListener('pointerup', e => { if (down && down.far <= 7) touch(pick(e.clientX, e.clientY, e.pointerType === 'mouse' ? 22 : 36)); down = null; if (e.pointerType !== 'mouse') mx = my = -1; });
+canvas.addEventListener('pointercancel', () => { down = null; });
+canvas.addEventListener('pointerleave', () => { mx = my = -1; });
+const glide = q => { goal.x += Math.sin(yaw) * q; goal.z += Math.cos(yaw) * q; const r = Math.hypot(goal.x, goal.z); if (r > 20) { goal.x *= 20 / r; goal.z *= 20 / r; } if (r < 3) { goal.x *= 3 / r; goal.z *= 3 / r; } };
+canvas.addEventListener('wheel', e => { e.preventDefault(); glide(-Math.sign(e.deltaY) * Math.min(Math.abs(e.deltaY), 100) * .014); }, { passive: false });
+addEventListener('keydown', e => {
+  const q = e.key; if (q === 'ArrowLeft') yawT += .14; else if (q === 'ArrowRight') yawT -= .14; else if (q === 'ArrowUp' || q === 'w') glide(1); else if (q === 'ArrowDown' || q === 's') glide(-1);
+  else if (q === 'Enter' || q === ' ') touch(orbCalls() ? 'orb' : 'lamp'); else return; e.preventDefault();
+});
+
+/* ---------- time ---------- */
+let total = 0;
+const step = dt => {
+  now += dt; U.uT.value = now; grade.uniforms.t.value = now; grade.uniforms.open.value = Math.min(1, now / 2.5);
+  const q = 1 - Math.exp(-dt * 7); yaw += (yawT - yaw) * q; pitch += (pitchT - pitch) * q; eye.lerp(goal, 1 - Math.exp(-dt * 1.4));
+  cam.position.copy(eye); cam.lookAt(eye.x + Math.sin(yaw) * Math.cos(pitch), eye.y + Math.sin(pitch), eye.z + Math.cos(yaw) * Math.cos(pitch)); cam.updateMatrixWorld();
+  for (const c of cues.filter(c => now >= c[0])) { cues.splice(cues.indexOf(c), 1); c[1](); }
+  if (now > hush) tell('');
+  let surge = 0; GU.uGo.value = 0;
+  if (turn?.flat) { const e = smooth(0, 7, now - turn.t0); K = turn.K0 * (1 - e); sets[live].K = K; U.uFin.value = .6 * e; NU.uNum.value = smooth(6, 10, now - turn.t0); }
+  else if (curl) { const e = smooth(1, 7.6, now - curl); K = e ? 2e-4 * (kOf(0) / 2e-4) ** e : 0; if (now - curl < 2.5) sets[0].K = sets[2].K = K; else sets[2].K = 0; U.uFin.value = .6 * (1 - e); NU.uNum.value = 1 - smooth(0, 1.5, now - curl); surge = .8 * Math.sin(Math.PI * e); }
+  else if (act.startsWith('ask')) { NU.uNum.value = 1; endless = smooth(0, 1.5, now - since - 16); }
+  else if (turn) { const x = (now - turn.t0) / turn.secs; K = kOf(turn.k0 + smooth(.08, .86, x)); GU.uGo.value = Math.min(1, x / .95); surge = Math.sin(Math.PI * Math.min(1, x)); if (x >= 1) { turn = null; K = kOf(k); gives.instanceCount = gifts.instanceCount = 0; settled(); } }
+  const m = now - measured, fade = 1 - U.uK.value / (kOf(0) / STEP), gone = Math.max(0, 1 - fade * 3);
+  gauge.uG.value = m >= 0 ? gone : 0; gauge.uRound.value = smooth(.8, 4.5, m); gauge.uStraight.value = smooth(8, 10.5, m);
+  steps.forEach(l => l.show(smooth(3, 4.5, m) * gone * (1 - .6 * smooth(9, 10, m)))); acrossLabel.show(smooth(9.5, 11, m) * gone);
+  // the globe's number: what it is, and under it what the lights standing there really add up to
+  holdsNow += ((held && now - heldAt > .5 ? 1 : 0) - holdsNow) * (1 - Math.exp(-dt * 4)); if (held && now - heldAt > .45) holds.say(held); else if (now - heldAt < .45) holdsNow *= Math.exp(-dt * 9);
+  holds.show(holdsNow); if (!held || now - heldAt > .45) exact.say(note || (total * FIRST).toFixed(3)); exact.show(gauge.uStraight.value > 0 || k > 0 || act === 'end' ? smooth(7.8, 8.6, m) * .8 : act.startsWith('ask') ? smooth(4, 5, now - since) * .8 : curl ? .8 * (1 - smooth(0, 1, now - curl)) : 0);
+  sets[3].far = 1 + smooth(2, 8.5, now - slid); twoTone += ((now - slid > 9.5 ? 1 : 0) - twoTone) * (1 - Math.exp(-dt * 1.5));
+  if (swing) { const e = smooth(0, swing.secs, now - swing.t0); if (down && down.far > 7) swing = null; else { yaw = yawT = swing.from + (swing.to - swing.from) * e; if (e >= 1) swing = null; } }
+  U.uK.value = K / STEP; U.uSurge.value += (surge - U.uSurge.value) * (1 - Math.exp(-dt * 6));
+  sets.forEach((set, i) => set.s.forEach((s, j) => { const o = (i * W + j) * 4, w = set.w(s); tex[o + 2] = w; if (w <= 0) return; const p = arc(s * (set.far || 1), set.K); tex[o] = p[0] * STEP; tex[o + 1] = p[1] * STEP; tex[o + 3] = set.flash + Math.min(j * .02, 1); }));
+  labels.forEach(f => f()); lampTex.needsUpdate = true; total = drawRing() + beyond(); hear();
+  const ease = 1 - Math.exp(-dt * 2); U.uCall.value += ((lampsCall() ? 1 : 0) - U.uCall.value) * ease; U.uOrb.value += ((orbCalls() ? 1 : 0) - U.uOrb.value) * ease;
+  over = down && down.far > 7 ? '' : mx < 0 ? '' : pick(mx, my, 22); wisp.style.transform = `translate(${mx}px,${my}px) scale(${over ? 1.7 : 1})`;
+};
+// once the shore is straight the row never ends: what the lights past the last one drawn would add (odd: 1/2048 a side, even: 1/4096)
+const beyond = () => (k < LAST ? endless : (1 - K / kOf(LAST))) * ((sets[live].w(1023) + sets[live].w(-1023)) / 2048 + sets[2].w(2048) / 4096) / FIRST;
+let prev = 0, slow = 0, count = 0, auto = true;
+const frame = t => {
+  if (!auto) return; requestAnimationFrame(frame);
+  const raw = (t - prev) / 1000; prev = t; step(Math.min(Math.max(raw, 0), .05)); composer.render();
+  // if this machine cannot keep up, soften the picture a little instead of stuttering
+  if (raw < .5 && now > 3) { slow += raw; if (++count === 50) { if (slow / 50 > (phone ? .036 : .024) && ratio > (phone ? 1.1 : .7)) { ratio = Math.max(phone ? 1.1 : .7, ratio * .82); resize(); } slow = count = 0; } }
+};
+begin();
+requestAnimationFrame(t => { prev = t; frame(t); });
+// for taking stills: stop the clock and move it by hand
+window.lights = { touch, pick, yaw: () => yaw, still() { auto = false; }, go(s) { for (let i = 0; i < s * 20; i++) step(.05); composer.render(); }, look(y, p) { yaw = yawT = y; pitch = pitchT = p; }, state: () => ({ now: +now.toFixed(2), k, act, total, held, words: words.classList.contains('gone') ? '' : words.textContent, over, lampsCall: lampsCall(), orb: orbCalls(), info: renderer.info.render }) };
+</script>
+</body>
+</html>

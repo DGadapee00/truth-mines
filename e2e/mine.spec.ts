@@ -141,6 +141,7 @@ test('names with math are typeset in lists', async ({ page }) => {
 });
 
 test('the map: critical path bright, labels only where they help, Enter on every landmark', async ({ page }) => {
+  test.setTimeout(180_000); // about 66 s on a usual CI machine, and some are nearly twice as slow
   await page.locator('#intro [data-act=close]').click();
   type M = { __mines: { store: { select(id: string): void; view: { critical: string[] } }; mine: { visibleLabels(): string[] } } };
   // Whole mine, nothing selected: only the nearest landmarks are labelled.
