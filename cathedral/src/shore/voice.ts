@@ -28,20 +28,22 @@ export class Voice {
   ) {
     this.line = ink.text();
     this.mark = ink.text().say('draft', { colour: [0.45, 0.4, 0.24] }, Infinity, 'label');
-    el.dataset.draft = String(draft);
   }
   /** Say this for so many seconds; say nothing when it is empty */
-  tell(html: string, now: number, secs: number): void {
+  tell(html: string, now: number, secs: number, draft = this.draft): void {
+    this.marked = draft;
     this.el.classList.toggle('gone', !html);
     this.until = html ? now + secs : Infinity;
     if (html) {
       this.el.innerHTML = html;
+      this.el.dataset.draft = String(draft);
       this.line.say(html, { em: EM, ay: 0 }, 25);
       this.fresh = true;
     }
     this.text = html ? (this.el.textContent ?? '') : '';
   }
   private fresh = false;
+  private marked = false;
   update(now: number, seat: Seat | null): void {
     if (now > this.until) this.tell('', now, 0);
     const on = !!this.text && !!seat;
@@ -60,7 +62,7 @@ export class Voice {
       this.mark.at(this.line.p.x, this.line.p.y - this.line.size[1] - 0.05 * k, this.line.p.z, this.yaw);
     }
     if (!seat) this.yaw = NaN;
-    this.mark.show = on && this.draft ? 1 : 0;
+    this.mark.show = on && this.marked ? 1 : 0;
   }
   /** Just under what is being said: where an answer to it can hang */
   under(): { x: number; y: number; z: number; yaw: number } {

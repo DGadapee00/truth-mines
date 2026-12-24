@@ -35,8 +35,10 @@ export class Choice {
     this.button.addEventListener('blur', () => (this.over = false));
     (look.corner ? all.corner : all.hidden).append(this.button);
   }
-  at(x: number, y: number, z: number, yaw: number): this {
+  /** Hang it here; a place built larger than it is seen needs larger words */
+  at(x: number, y: number, z: number, yaw: number, unit = 1): this {
     this.p.set(x, y, z);
+    this.text.em = this.look.em * unit;
     this.text.at(x, y, z, yaw);
     return this;
   }
@@ -98,7 +100,8 @@ export class Choices {
   }
   update(now: number, over: Choice | null, flat: boolean): void {
     for (const c of this.list) {
-      const seen = !(flat && c.look.corner);
+      const seen = c.live && !(flat && c.look.corner);
+      c.button.hidden = !c.live;
       c.text.show = seen ? 1 : 0;
       c.text.glow = c.over || c === over ? 1.45 : 0.78 + 0.12 * Math.sin(now * 2.2 + c.p.x);
     }

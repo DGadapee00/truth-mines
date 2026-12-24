@@ -1,5 +1,4 @@
 // @ts-nocheck: a drawing, kept as it was when it was approved; what it is given and gives back is typed in kit.ts
-/* eslint-disable */
 import * as THREE from 'three';
 import { ACROSS, COMMON, LINE, dispose, inst, put, quad, strip } from '../glsl';
 import type { Kit, Scene } from '../kit';

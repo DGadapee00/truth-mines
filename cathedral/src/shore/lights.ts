@@ -117,7 +117,7 @@ export class Lights {
       float el=mix(.66,.07,r),az=g.x*1.25+.02*sin(T*.13+r*9.);vec3 up=vec3(0.,${file.eye.toFixed(2)},0.)+28.*vec3(cos(el)*sin(az),sin(el),cos(el)*cos(az));vec3 m=mix(w,up,k);m.y+=3.2*sin(3.1416*k);return m;}
      vec3 lit(float r,float own){float T=uT*uCalm;vec3 c=vec3(0.);float most=0.,k=0.;for(int s=0;s<8;s++){float me=mod(floor(own/exp2(float(s))+.001),2.);c+=uCol[s]*uRoot[s]*me;most=max(most,uRoot[s]*me);k+=me;}
       float wave=pow(.5+.5*sin(r*9.-T*.9),9.);float hot=.5+3.2*wave;      // light climbing from your feet to the places
-      c*=most/max(max(c.r,max(c.g,c.b)),1e-4);c=mix(c,vec3(.95,.93,1.)*most,smoothstep(3.,8.,k)*.3);return c*hot*smoothstep(2.+r*4.,5.+r*4.,uT);}`;
+      c*=most/max(max(c.r,max(c.g,c.b)),1e-4);c=mix(c,vec3(.95,.93,1.)*most,smoothstep(3.,8.,k)*.3);return c*hot*${kind === 'headset' ? '.42' : '1.'}*smoothstep(2.+r*4.,5.+r*4.,uT);}`;
     const g = strip(12);
     inst(g, 'a', ea, 4);
     inst(g, 'b', eb, 4);

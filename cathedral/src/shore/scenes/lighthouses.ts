@@ -11,7 +11,7 @@ import type { Kit, Scene } from '../kit';
  * up from the lights that stand there. Nothing here ever moves whoever is looking.
  */
 export default function lighthouses(kit: Kit): Scene {
-  const { V, smooth, U, bell, tone, wake, at, screen, near } = kit, HEAD = kit.head;
+  const { V, smooth, U, bell, tone, wake, at, screen, near } = kit, HEAD = kit.head || kit.phone; // fewer threads where the display is small or the machine is
   const tell = (t, secs = 0) => kit.tell(t, secs || 8);
 const STEP = 5;                         // metres in one step along the shore
 const LAST = 10;                        // doublings: 1024 lights
@@ -26,7 +26,7 @@ const colour = s => { const j = Math.floor((Math.abs(s) - 1) / 2), c = new THREE
   const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
   const WIDE = { eye: V(3.5, 2.4, -5.7), pitch: .03, yaw: -.8, fov: 58, unit: 1.5 }, TALL = { eye: V(4, 2.8, -6.6), pitch: .03, yaw: -.62, fov: 78, unit: 1.5 };
   kit.stand(WIDE, TALL, 3.6); kit.lake = 0;
-const W = 1024, SETS = 4, NEAR = kit.head ? 36 : 72;
+const W = 1024, SETS = 4, NEAR = HEAD ? 36 : 72;
 const tex = new Float32Array(W * SETS * 2 * 4);   // first a row per set: x, z, strength, flash; then a row per set: colour, step
 const lampTex = new THREE.DataTexture(tex, W, SETS * 2, THREE.RGBAFormat, THREE.FloatType);
 const sets = Array.from({ length: SETS }, () => ({ s: [], K: 1, w: () => 0, flash: -1e6 }));
@@ -57,8 +57,8 @@ float mirrorOn(vec3 p){vec3 c=cameraPosition;vec3 h=mix(c,p,c.y/max(c.y-p.y,1e-3
     fragmentShader: HEADER + `varying vec2 v;varying vec3 vC;void main(){float f=max(1.-dot(v,v),0.);gl_FragColor=paint(vC*.028*f*f/(.12+dot(v,v)*4.));}`,
   }, 5);
 }
-const THREADS = kit.head ? 14 : 22;
-const tower = strip(kit.head ? 20 : 34);
+const THREADS = HEAD ? 14 : 22;
+const tower = strip(HEAD ? 20 : 34);
 { const a = [], b = []; for (let s = 0; s < SETS; s++) for (let j = 0; j < NEAR; j++) for (let k = 0; k < THREADS; k++) { a.push(s, j, k / THREADS, k % 2 ? 1 : -1); b.push(rnd()); } inst(tower, 'a', a, 4); inst(tower, 'b', b, 1); tower.instanceCount = b.length; }
 const WEAVE = /* glsl */`
 vec3 weave(vec4 L,float t,float ph,float dir){float T=uT*uCalm;
