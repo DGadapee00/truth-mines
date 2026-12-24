@@ -17,7 +17,7 @@ plane's geometry is built by `app/plane/`, reused through a Vite alias that poin
 npm install && npm run install:apps     # from the repo root; installs worker/ and cathedral/ too
 npm run data                            # the pipeline writes data/*.json
 cd cathedral
-IWSDK_DEV_OPEN=false npx vite           # https://localhost:8081 (self-signed); see Notes
+IWSDK_DEV_OPEN=false npx vite           # https://localhost:8081/cathedral.html (self-signed); see Notes
 npm run dev                             # the IWSDK CLI's managed browser, for its agent tooling
 ```
 

@@ -73,7 +73,7 @@ test.describe('the threshold', () => {
     await page.addInitScript(() => {
       Object.defineProperty(window, 'localStorage', { get: () => { throw new DOMException('blocked', 'SecurityError'); } });
     });
-    await page.goto('/');
+    await page.goto('cathedral.html');
     await page.waitForFunction(() => !!(window as unknown as { __cathedral?: unknown }).__cathedral, null, { timeout: 60_000 });
     await page.click('#gate-nosecret');
     await page.click('#begin');

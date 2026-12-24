@@ -40,7 +40,7 @@ export default defineConfig({
     outDir: 'dist',
     sourcemap: process.env.NODE_ENV !== 'production',
     target: 'esnext',
-    rollupOptions: { input: { index: here('./index.html'), sieve: here('./sieve.html'), shore: here('./shore.html') } },
+    rollupOptions: { input: { index: here('./index.html'), cathedral: here('./cathedral.html'), sieve: here('./sieve.html'), shore: here('./shore.html') } },
   },
   esbuild: { target: 'esnext' },
   resolve: {

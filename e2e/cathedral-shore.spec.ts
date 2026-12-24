@@ -41,6 +41,12 @@ async function visit(page: Page, id: string) {
   await expect.poll(async () => { await go(page, 0.5); return (await state(page)).act; }, { timeout: 40_000 }).toBe('there');
 }
 
+test('the front door of the site opens on the shore', async ({ page }) => {
+  await page.goto('/?look=headset');
+  await page.waitForURL(/\/shore\.html\?look=headset$/);
+  await page.waitForFunction('window.__shore');
+});
+
 test('on a screen: touch the light, go in, come back; the light is not done until its place is', async ({ page }) => {
   await open(page);
   await go(page, 6);

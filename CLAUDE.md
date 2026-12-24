@@ -75,7 +75,8 @@ Quest 3 must be measured on the device (chrome://inspect over USB); the emulator
 ## The cathedral
 
 `cathedral/` is a separate IWSDK app (own `package.json`, npm) and `worker/` the Cloudflare Worker behind
-Trurl (own package). GitHub Pages publishes `cathedral/dist`. The surface mine is still `npm run dev`.
+Trurl (own package). GitHub Pages publishes `cathedral/dist`; its front
+page leads to the shore (`shore.html`), and the cathedral itself is `cathedral.html`. The surface mine is still `npm run dev`.
 Rules 1, 2, 3 and 9 apply: the layout of the hall, doors and threshold is in
 `pipeline/cathedral.py` (data/cathedral.json), the pathways and their gates in `pipeline/pathways.py`,
 Trurl's grounding in `pipeline/grounding.py`. The app only renders. No provider key or app secret is in

@@ -1,6 +1,7 @@
 # Handoff: the cathedral is the line of work
 
-**Newest (Dec 24, 2026): the shore**, `cathedral/shore.html`, published as `/shore.html`. It gathers the prototypes' places, with the
+**Newest (Dec 24, 2026): the shore**, `cathedral/shore.html`, published as `/shore.html`; the site's front page leads there, and the
+cathedral moved to `/cathedral.html`. It gathers the prototypes' places, with the
 mathematics written in light, for the screen and the headset. Still to do: a person's approval of its words, and a real Quest 3 for frame rate,
 comfort, sound and readability. See `cathedral/README.md`.
 
@@ -11,7 +12,7 @@ sieve behind its number theory door. Design: `docs/superpowers/specs/2026-12-23-
 
 `main` carries the cathedral loop (threshold, twelve-door hall, number-theory road and sieve, earning by doing). GitHub Pages publishes `cathedral/dist`, so the live site is that loop:
 
-https://dgadapee00.github.io/truth-mines/
+https://dgadapee00.github.io/truth-mines/cathedral.html
 
 The surface mine (map and Inside view) is still in this repo and still tested. It is what `npm run dev` at the root serves. It is not the published page. Unreal stays paused. Looks come later; this walk is about whether the loop functions.
 
