@@ -17,3 +17,19 @@ url = https://github.com/dejavu-fonts/dejavu-fonts/releases/download/version_2_3
 sha256 = 7576310b219e04159d35ff61dd4a4ec4cdba4f35c00e002a136f00e96a908b0a
 member = dejavu-fonts-ttf-2.37/ttf/DejaVuSans.ttf
 license = Bitstream Vera Fonts license with DejaVu changes (free to use, modify and redistribute); LICENSE in the zip
+
+[cormorant-garamond]
+repo = https://github.com/CatharsisFonts/Cormorant
+commit = fontsource-5.3.1
+file = fontsource-cormorant-garamond-5.3.1.tgz
+url = https://registry.npmjs.org/@fontsource/cormorant-garamond/-/cormorant-garamond-5.3.1.tgz
+sha256 = f0f6189f44a98c0ed9ff1c818fa51773035715818700bc48d7805bbf0afcc8e6
+license = SIL Open Font License 1.1 (package/LICENSE)
+
+[marcellus]
+repo = https://fonts.google.com/specimen/Marcellus
+commit = fontsource-5.3.1
+file = fontsource-marcellus-5.3.1.tgz
+url = https://registry.npmjs.org/@fontsource/marcellus/-/marcellus-5.3.1.tgz
+sha256 = dd61b317401c51add58e4f940af2f58b544f2007fb0e61dd7c25cb4db7de91e7
+license = SIL Open Font License 1.1 (package/LICENSE)

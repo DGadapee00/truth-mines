@@ -1,0 +1,521 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://truth-mines/schemas/shore.schema.json",
+  "title": "shore.json",
+  "description": "Built by pipeline/shore.py. Mirrors core/shore.ts (ShoreFile).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "conventions",
+    "reviewed",
+    "eye",
+    "out",
+    "bank",
+    "spread",
+    "reading",
+    "measure",
+    "shores"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "conventions": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "reviewed": {
+      "type": "boolean"
+    },
+    "eye": {
+      "type": "number"
+    },
+    "out": {
+      "type": "number"
+    },
+    "bank": {
+      "type": "number"
+    },
+    "spread": {
+      "type": "number"
+    },
+    "measure": {
+      "type": "number"
+    },
+    "reading": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "distance",
+        "em",
+        "top",
+        "bottom"
+      ],
+      "properties": {
+        "distance": {
+          "type": "number"
+        },
+        "em": {
+          "type": "number"
+        },
+        "top": {
+          "type": "number"
+        },
+        "bottom": {
+          "type": "number"
+        }
+      }
+    },
+    "shores": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "order",
+          "places",
+          "roots"
+        ],
+        "properties": {
+          "order": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "places": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/place"
+            },
+            "minItems": 1
+          },
+          "roots": {
+            "$ref": "#/$defs/roots"
+          }
+        }
+      },
+      "minItems": 1
+    }
+  },
+  "$defs": {
+    "block": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "w",
+        "h",
+        "glyphs",
+        "bars",
+        "lines"
+      ],
+      "properties": {
+        "w": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "h": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "glyphs": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          }
+        },
+        "bars": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          }
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    "part": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "hue",
+        "from",
+        "to",
+        "glow",
+        "lines",
+        "dots",
+        "labels"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "hue": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "from": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "to": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "glow": {
+          "type": "number"
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 4
+          }
+        },
+        "dots": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 4,
+            "maxItems": 4
+          }
+        },
+        "labels": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "at",
+              "w",
+              "h",
+              "glyphs",
+              "bars",
+              "lines"
+            ],
+            "properties": {
+              "at": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 2,
+                "maxItems": 2
+              },
+              "w": {
+                "type": "number"
+              },
+              "h": {
+                "type": "number"
+              },
+              "glyphs": {
+                "type": "array",
+                "items": {
+                  "type": "integer"
+                }
+              },
+              "bars": {
+                "type": "array",
+                "items": {
+                  "type": "integer"
+                }
+              },
+              "lines": {
+                "type": "array",
+                "items": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "page": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "says",
+        "steps",
+        "questions",
+        "record",
+        "figure"
+      ],
+      "properties": {
+        "says": {
+          "$ref": "#/$defs/block"
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/block"
+          },
+          "minItems": 1
+        },
+        "questions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "ask",
+              "answer"
+            ],
+            "properties": {
+              "ask": {
+                "$ref": "#/$defs/block"
+              },
+              "answer": {
+                "$ref": "#/$defs/block"
+              }
+            }
+          }
+        },
+        "record": {
+          "$ref": "#/$defs/block"
+        },
+        "figure": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "size",
+            "parts"
+          ],
+          "properties": {
+            "size": {
+              "type": "number"
+            },
+            "parts": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/part"
+              }
+            }
+          }
+        }
+      }
+    },
+    "place": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "title",
+        "question",
+        "theorem",
+        "hue",
+        "after",
+        "turn",
+        "depth",
+        "likeness",
+        "page",
+        "words"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "question": {
+          "type": "string",
+          "minLength": 1
+        },
+        "theorem": {
+          "type": "string",
+          "minLength": 1
+        },
+        "hue": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "after": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "lead": {
+          "type": "string",
+          "minLength": 1
+        },
+        "ask": {
+          "type": "string",
+          "minLength": 1
+        },
+        "guess": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "then": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "turn": {
+          "type": "number",
+          "minimum": -1,
+          "maximum": 1
+        },
+        "depth": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "likeness": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "lines",
+            "dots"
+          ],
+          "properties": {
+            "lines": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 8
+              }
+            },
+            "dots": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 5,
+                "maxItems": 5
+              }
+            }
+          }
+        },
+        "page": {
+          "$ref": "#/$defs/page"
+        },
+        "words": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "says",
+            "steps",
+            "questions"
+          ],
+          "properties": {
+            "says": {
+              "type": "string",
+              "minLength": 1
+            },
+            "steps": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "questions": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "minItems": 2,
+                "maxItems": 2
+              }
+            }
+          }
+        }
+      }
+    },
+    "roots": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "nodes",
+        "edges",
+        "below",
+        "tips"
+      ],
+      "properties": {
+        "nodes": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3
+          }
+        },
+        "edges": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "minItems": 2,
+            "maxItems": 2
+          }
+        },
+        "below": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          }
+        },
+        "tips": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          }
+        }
+      }
+    }
+  }
+}

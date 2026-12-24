@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://truth-mines/schemas/ink.schema.json",
+  "title": "ink.json",
+  "description": "Built by pipeline/writing.py and pipeline/shore.py: the outline of every glyph (SVG path data, y up, `em` units to the em), and the widths and kerning for lines the app sets itself. Mirrors core/writing.ts (InkFile).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "em",
+    "outlines",
+    "faces"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "em": {
+      "type": "integer"
+    },
+    "outlines": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "faces": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "text",
+        "label"
+      ],
+      "properties": {
+        "text": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "chars",
+            "kern"
+          ],
+          "properties": {
+            "chars": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3
+              }
+            },
+            "kern": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "number"
+              }
+            }
+          }
+        },
+        "label": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "chars",
+            "kern"
+          ],
+          "properties": {
+            "chars": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3
+              }
+            },
+            "kern": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "number"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
